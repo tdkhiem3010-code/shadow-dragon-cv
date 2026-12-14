@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <title>SHADOW DRAGON: NGŨ NGUYÊN CHIẾN</title>
+  <link rel="stylesheet" href="css/style.css?v=v8_new_vfx" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <div id="canvas-container">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+      <!-- Top-right status, camera & video recorder controls -->
+      <div id="status-bar">
+        <button id="btn-audio" class="btn-audio" title="Bật/Tắt Âm thanh & Nhạc nền [M]">🔊 Âm thanh</button>
+        <button id="btn-rec" class="btn-rec" title="Quay video màn hình camera thao tác 2 người">🔴 Quay Video</button>
+        <button id="btn-cam" class="btn-cam" title="Bật/Thử lại Webcam CV">📷 Webcam CV</button>
+        <span id="fps-badge">60 FPS</span>
+        <span id="mode-badge" class="badge-kbd">KEYBOARD DEBUG [K]</span>
+      </div>
+
+      <!-- Live Camera Monitor (Visible by default, toggle with 'V') -->
+      <div id="pip-container">
+        <div class="pip-header">
+          <span id="pip-title">📹 CAMERA THAO TÁC 1 NGƯỜI (TOÀN KHUNG)</span>
+          <span id="pip-status">Đang khởi động...</span>
+        </div>
+        <video id="webcam-video" playsinline muted class="hidden"></video>
+        <canvas id="pip-canvas" width="360" height="202"></canvas>
+      </div>
+
+      <!-- Controls Hint Overlay -->
+      <div id="controls-hint">
+        <div class="hint-col">
+          <strong>CV:</strong> ☝️Chỉ=Đánh(✊Nạp) · 👍S1 · 🤘Trỏ+Út=S2 · 🖖Giữa+Áp=S3 · 🖕Giữa=S4
+        </div>
+        <div class="hint-col hint-center">
+          <strong>1/3 Dưới:</strong> Đất · <strong>1/3 Giữa:</strong> Nhảy · <strong>1/3 Trên:</strong> Bay · <strong>[K]</strong> Phím/CV
+        </div>
+        <div class="hint-col hint-right">
+          <strong>Phím:</strong> P1(WASD·F·1-4) · P2(←↑↓→·L·7-0) · <strong>[V]</strong> Cam
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=v16_epic_roar"></script>
+</body>
+</html>

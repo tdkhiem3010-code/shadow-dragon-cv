@@ -1,0 +1,187 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #070308;
+  color: #f4e6d8;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game-wrapper {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+
+#canvas-container {
+  position: relative;
+  width: 100%;
+  max-width: 1366px;
+  aspect-ratio: 16 / 9;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 140, 60, 0.25);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #120810;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#status-bar {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 20;
+}
+
+#status-bar span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(10, 6, 12, 0.78);
+  border: 1px solid rgba(255, 190, 120, 0.25);
+  color: #ffd8b0;
+  pointer-events: none;
+}
+
+.btn-cam, .btn-rec, .btn-audio {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.btn-audio {
+  border: 1px solid rgba(255, 205, 110, 0.65);
+  background: rgba(44, 30, 12, 0.85);
+  color: #ffe299;
+}
+.btn-audio:hover { background: rgba(74, 50, 18, 0.95); }
+.btn-audio.muted {
+  border-color: rgba(160, 140, 170, 0.45);
+  background: rgba(24, 18, 30, 0.85);
+  color: #9e8ea8;
+}
+
+.btn-cam {
+  border: 1px solid rgba(80, 220, 160, 0.65);
+  background: rgba(12, 36, 28, 0.85);
+  color: #8af5c8;
+}
+.btn-cam:hover { background: rgba(24, 68, 52, 0.95); }
+
+.btn-rec {
+  border: 1px solid rgba(255, 90, 90, 0.65);
+  background: rgba(48, 12, 16, 0.85);
+  color: #ff9c9c;
+}
+.btn-rec:hover { background: rgba(82, 18, 24, 0.95); }
+.btn-rec.recording {
+  background: #d92626;
+  color: #ffffff;
+  border-color: #ffaaaa;
+  animation: pulseRec 1s infinite;
+}
+
+@keyframes pulseRec {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+
+#status-bar .badge-kbd {
+  border-color: rgba(255, 130, 50, 0.65);
+  color: #ffae66;
+}
+
+#status-bar .badge-cv {
+  border-color: rgba(80, 220, 160, 0.65);
+  color: #70f0b8;
+}
+
+/* Compact Live Camera Monitor (Tucked neatly in bottom-right floor margin) */
+#pip-container {
+  position: absolute;
+  bottom: 30px;
+  right: 10px;
+  width: 196px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 185, 110, 0.5);
+  background: rgba(8, 4, 10, 0.86);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.75);
+  opacity: 0.85;
+  transition: opacity 0.2s, width 0.2s;
+  z-index: 15;
+}
+
+#pip-container:hover {
+  opacity: 1;
+}
+
+#pip-container.hidden,
+.hidden {
+  display: none !important;
+}
+
+.pip-header {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(25, 10, 20, 0.95);
+  color: #ffd4a6;
+  border-bottom: 1px solid rgba(255, 185, 110, 0.25);
+}
+
+#pip-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#controls-hint {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 14px;
+  font-size: 11px;
+  background: linear-gradient(to top, rgba(8, 4, 10, 0.92), rgba(8, 4, 10, 0.35));
+  color: rgba(244, 230, 216, 0.85);
+  pointer-events: none;
+  z-index: 10;
+}
+
+#controls-hint strong {
+  color: #ffb870;
+}
+
+.hint-center { text-align: center; }
+.hint-right { text-align: right; }
