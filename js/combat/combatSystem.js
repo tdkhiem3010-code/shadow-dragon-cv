@@ -172,7 +172,7 @@ export class CombatSystem {
       this.gameLoop.triggerHitStop(0.10); // Dramatic Ultimate Super-Freeze!
       this.vfx.triggerUltimateCutIn(attacker, skill.name);
       this.vfx.spawnShockRing(attacker.x, attacker.y - 88, getElementColor(skill.element), 125, 0.45);
-      this._triggerUltimateAmbient(skill.id);
+      this._triggerUltimateAmbient(skill);
     } else {
       const totalCastPose = Math.min(0.72, skill.startup + Math.min(0.42, skill.active * 0.55) + skill.recovery * 0.5);
       attacker._enterState(FIGHTER_STATES.SKILL_CAST, totalCastPose);
@@ -187,12 +187,13 @@ export class CombatSystem {
     this._spawnSkillEffect(attacker, defender, attacker.activeSkill);
   }
 
-  _triggerUltimateAmbient(skillId) {
-    if (skillId === 'fire_s4') this.vfx.setAmbientTint('#7a1208', 0.42, 1.85);
-    else if (skillId === 'ice_s4') this.vfx.setAmbientTint('#0a3b66', 0.42, 1.95);
-    else if (skillId === 'bolt_s4') this.vfx.setAmbientTint('#1c0836', 0.50, 1.90);
-    else if (skillId === 'wind_s4') this.vfx.setAmbientTint('#092e22', 0.44, 1.95);
-    else if (skillId === 'earth_s4') this.vfx.setAmbientTint('#472408', 0.42, 2.00);
+  _triggerUltimateAmbient(skill) {
+    const el = skill && skill.element;
+    if (el === 'FIRE') this.vfx.setAmbientTint('#7a1208', 0.42, 1.85);
+    else if (el === 'ICE') this.vfx.setAmbientTint('#0a3b66', 0.42, 1.95);
+    else if (el === 'BOLT') this.vfx.setAmbientTint('#1c0836', 0.50, 1.90);
+    else if (el === 'WIND') this.vfx.setAmbientTint('#092e22', 0.44, 1.95);
+    else if (el === 'EARTH') this.vfx.setAmbientTint('#472408', 0.42, 2.00);
   }
 
   _spawnSkillEffect(a, d, skill) {

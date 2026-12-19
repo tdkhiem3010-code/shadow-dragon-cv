@@ -494,6 +494,20 @@ export class SkillEffect {
     const ang = Math.atan2(this.vy, Math.abs(this.vx));
     const additive = preset.additive !== false;
 
+    if (this.skill.isUltimate && phase === 'ACTIVE') {
+      const auraR = 95 + Math.sin(this.age * 16) * 14;
+      const ay = (preset.kind === 'pillar_rise' || preset.kind === 'magic_circle') ? ARENA.GROUND_Y - 22 : this.y;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.28;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(this.x, ay, auraR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (preset.kind === 'projectile' || preset.kind === 'melee_arc') {
       const pop = Math.min(1, this.age * 11);
       this._drawSpriteMotion(

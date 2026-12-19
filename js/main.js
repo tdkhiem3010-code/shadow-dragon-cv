@@ -1,7 +1,7 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT } from './config/constants.js';
 import { DRAGONS, preloadDragonSprites } from './config/dragons.js';
 import { NPCS, CHAPTERS, preloadNpcSprites } from './config/npcs.js';
-import { getSingleDragonStory, getVersusStory, CHAPTER_TRANSITION_STORIES } from './config/stories.js';
+import { getSingleDragonStory, getVersusStory, getPreFightBanter, CHAPTER_TRANSITION_STORIES } from './config/stories.js';
 import { GameLoop } from './core/gameLoop.js';
 import { InputManager } from './core/inputManager.js';
 import { ArenaRenderer } from './render/arenaRenderer.js';
@@ -43,12 +43,17 @@ const p2 = new Fighter('P2', DRAGONS[1], 920);
 let elapsedSec = 0;
 let combat = null;
 
-// Game Flow State: MODE_MENU -> SELECT -> STORY_INTRO -> ROUND_INTRO -> FIGHT -> KO_SLOWMO -> MATCH_END
+// Game Flow State: MODE_MENU -> SELECT -> STORY_INTRO -> BANTER -> ROUND_INTRO -> FIGHT -> KO_SLOWMO -> MATCH_END
 let gameMode = 'VERSUS'; // 'SINGLE' | 'VERSUS'
 let phase = 'MODE_MENU';
 let phaseTimer = 0;
 let storyTimer = 0;
 let activeStory = null;
+let banterData = null;
+let banterIdx = 0;
+let banterLineTimer = 0;
+let pendingRoundIntro = null;
+const BANTER_LINE_DUR = 2.4;
 let campaignStageIdx = 0;      // 0..8 across 3 Chapters × 3 Monsters
 let campaignDefeated = false;  // true when P1 lost current Campaign stage (Enter = Retry stage)
 let pendingChapterIntro = false;
@@ -124,6 +129,29 @@ function finishStoryIntoMatch() {
   }
 }
 
+function advanceStoryPanel() {
+  if (phase !== 'STORY_INTRO' || !activeStory || !activeStory.chapters) return;
+  const chapters = activeStory.chapters;
+  let chIdx = chapters.length - 1;
+  for (let i = 0; i < chapters.length; i++) {
+    if (storyTimer < chapters[i].end) {
+      chIdx = i;
+      break;
+    }
+  }
+  const ch = chapters[chIdx];
+  const fullLen = (ch.lines || []).join('\n').length;
+  const finishTypeTime = ch.start + fullLen / 48;
+  // First click/press finishes typing current page; second click/press advances to next page
+  if (storyTimer < finishTypeTime - 0.1) {
+    storyTimer = Math.min(ch.end - 0.5, finishTypeTime + 0.05);
+  } else if (chIdx < chapters.length - 1) {
+    storyTimer = chapters[chIdx + 1].start + 0.01;
+  } else {
+    finishStoryIntoMatch();
+  }
+}
+
 const selectState = {
   p1Idx: 0,
   p2Idx: 1,
@@ -170,16 +198,48 @@ function startCampaignStage() {
   matchState.stageLabel = `CH.${npc.chapter} · ẢI ${npc.stage}/3`;
   matchState.roundNumber = campaignStageIdx + 1;
   matchState.roundTimer = 90;
-  phase = 'ROUND_INTRO';
-  phaseTimer = npc.isBoss ? 2.1 : 1.7;
-  matchState.bannerText = npc.isBoss
-    ? `★ BOSS CHƯƠNG ${npc.chapter} ★`
-    : `CHƯƠNG ${npc.chapter} · ẢI ${npc.stage}/3`;
-  matchState.subBannerText = `${npc.name} — ${npc.title || chMeta.name}`;
-  matchState.bannerColor = npc.isBoss ? '#ff6a42' : (chMeta.accent || '#ffd888');
+  pendingRoundIntro = {
+    duration: npc.isBoss ? 2.1 : 1.7,
+    bannerText: npc.isBoss
+      ? `★ BOSS CHƯƠNG ${npc.chapter} ★`
+      : `CHƯƠNG ${npc.chapter} · ẢI ${npc.stage}/3`,
+    subBannerText: `${npc.name} — ${npc.title || chMeta.name}`,
+    bannerColor: npc.isBoss ? '#ff6a42' : (chMeta.accent || '#ffd888'),
+    roar: !!npc.isBoss,
+  };
   loop.setTimeScale(1.0);
   sound.setBgmMood('FIGHT');
-  if (npc.isBoss) sound.playRoar(true);
+  beginBanterOrRound();
+}
+
+function beginBanterOrRound() {
+  banterData = getPreFightBanter(p1.dragon, p2.dragon);
+  if (banterData && banterData.lines && banterData.lines.length > 0) {
+    phase = 'BANTER';
+    banterIdx = 0;
+    banterLineTimer = 0;
+    matchState.bannerText = '';
+    matchState.subBannerText = '';
+    return;
+  }
+  enterRoundIntroFromPending();
+}
+
+function enterRoundIntroFromPending() {
+  const cfg = pendingRoundIntro || {
+    duration: 1.6,
+    bannerText: `HIỆP ${matchState.roundNumber}`,
+    subBannerText: `${p1.dragon.name}  VS  ${p2.dragon.name}`,
+    bannerColor: '#ffd888',
+    roar: false,
+  };
+  pendingRoundIntro = null;
+  phase = 'ROUND_INTRO';
+  phaseTimer = cfg.duration;
+  matchState.bannerText = cfg.bannerText;
+  matchState.subBannerText = cfg.subBannerText;
+  matchState.bannerColor = cfg.bannerColor;
+  if (cfg.roar) sound.playRoar(true);
   sound.playGong();
 }
 
@@ -212,14 +272,18 @@ function startRound() {
   combat.reset();
   vfx.reset();
   matchState.roundTimer = 90;
-  phase = 'ROUND_INTRO';
-  phaseTimer = 1.6;
-  matchState.bannerText = `HIỆP ${matchState.roundNumber}`;
-  matchState.subBannerText = `${p1.dragon.name}  VS  ${p2.dragon.name}`;
-  matchState.bannerColor = '#ffd888';
+  pendingRoundIntro = {
+    duration: 1.6,
+    bannerText: `HIỆP ${matchState.roundNumber}`,
+    subBannerText: `${p1.dragon.name}  VS  ${p2.dragon.name}`,
+    bannerColor: '#ffd888',
+    roar: false,
+  };
   loop.setTimeScale(1.0);
   sound.setBgmMood('FIGHT');
-  sound.playGong();
+  // Auto pre-fight dialogue plays on Round 1 (no hand gesture needed)
+  if (matchState.roundNumber === 1) beginBanterOrRound();
+  else enterRoundIntroFromPending();
 }
 
 function updateModeMenu(dt) {
@@ -296,6 +360,19 @@ function updateSelect(dt) {
 }
 
 function updateMatch(dt, rawDt) {
+  if (phase === 'BANTER') {
+    banterLineTimer += rawDt;
+    const totalLines = (banterData && banterData.lines) ? banterData.lines.length : 0;
+    if (banterLineTimer >= BANTER_LINE_DUR) {
+      banterLineTimer = 0;
+      banterIdx++;
+      if (banterIdx >= totalLines) {
+        enterRoundIntroFromPending();
+      }
+    }
+    return;
+  }
+
   if (phase === 'ROUND_INTRO') {
     phaseTimer -= rawDt;
     if (phaseTimer <= 0.55) {
@@ -458,6 +535,9 @@ const loop = new GameLoop(
       hud.renderSelectScreen(ctx, selectState, elapsedSec, gameMode);
     } else if (phase === 'STORY_INTRO') {
       hud.renderStoryIntro(ctx, activeStory, storyTimer, elapsedSec, DRAGONS[selectState.p1Idx], DRAGONS[selectState.p2Idx]);
+    } else if (phase === 'BANTER') {
+      hud.renderMatchHud(ctx, p1, p2, matchState, elapsedSec);
+      hud.renderBanter(ctx, p1, p2, banterData, banterIdx, banterLineTimer, BANTER_LINE_DUR);
     } else {
       hud.renderMatchHud(ctx, p1, p2, matchState, elapsedSec);
     }
@@ -514,8 +594,13 @@ window.addEventListener('keydown', (e) => {
     sound.playLockIn();
     return;
   }
-  if (phase === 'STORY_INTRO' && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) {
-    finishStoryIntoMatch();
+  if (phase === 'STORY_INTRO') {
+    if (e.code === 'Escape') finishStoryIntoMatch();
+    else if (e.code === 'Enter' || e.code === 'Space') advanceStoryPanel();
+    return;
+  }
+  if (phase === 'BANTER' && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) {
+    enterRoundIntroFromPending();
     return;
   }
   if (phase === 'MATCH_END') {
@@ -546,7 +631,11 @@ canvas.addEventListener('click', (e) => {
     return;
   }
   if (phase === 'STORY_INTRO') {
-    finishStoryIntoMatch();
+    advanceStoryPanel();
+    return;
+  }
+  if (phase === 'BANTER') {
+    enterRoundIntroFromPending();
     return;
   }
   if (phase === 'MATCH_END') {

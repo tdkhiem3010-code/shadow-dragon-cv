@@ -1,4 +1,4 @@
-import { ARENA, CANVAS_WIDTH } from '../config/constants.js';
+import { ARENA, CANVAS_HEIGHT, CANVAS_WIDTH } from '../config/constants.js';
 import { DRAGON_ATTACK_SPRITES, DRAGON_CAST_SPRITES, DRAGON_SPRITES, isSpriteReady } from '../config/dragons.js';
 import { NPC_ATTACK_SPRITES, NPC_CAST_SPRITES, NPC_SPRITES } from '../config/npcs.js';
 
@@ -195,8 +195,8 @@ export class VfxRenderer {
       playerId: fighter.playerId,
       facing: fighter.facing,
       skillName,
-      timer: 0.48,
-      duration: 0.48,
+      timer: 0.65,
+      duration: 0.65,
     };
   }
 
@@ -573,82 +573,112 @@ export class VfxRenderer {
 
   _renderUltimateCutIn(ctx, w) {
     const c = this.cutIn;
-    const prog = 1 - c.timer / c.duration;
+    const h = CANVAS_HEIGHT;
+    const prog = Math.max(0, Math.min(1, 1 - c.timer / c.duration));
     const fade = prog < 0.14 ? prog / 0.14 : (prog > 0.80 ? (1 - prog) / 0.20 : 1);
-    const bandY = 148;
-    const bandH = 114;
+    const ease = 1 - Math.pow(1 - Math.min(1, prog / 0.45), 3);
+    const isLeft = c.playerId === 'P1';
+    const bandY = 142;
+    const bandH = 128;
+    const slant = 16;
 
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, fade));
 
+    // Top & bottom cinematic letterbox bars
+    const barH = 34 * fade;
+    ctx.fillStyle = 'rgba(4, 2, 10, 0.88)';
+    ctx.fillRect(0, 0, w, barH);
+    ctx.fillRect(0, h - barH, w, barH);
+
     // Clip to sleek diagonal anime cut-in strip
     ctx.beginPath();
-    ctx.moveTo(0, bandY + 14);
-    ctx.lineTo(w, bandY - 14);
-    ctx.lineTo(w, bandY + bandH - 14);
-    ctx.lineTo(0, bandY + bandH + 14);
+    ctx.moveTo(0, bandY + slant);
+    ctx.lineTo(w, bandY - slant);
+    ctx.lineTo(w, bandY + bandH - slant);
+    ctx.lineTo(0, bandY + bandH + slant);
     ctx.closePath();
     ctx.save();
     ctx.clip();
 
-    // Deep dark contrast backdrop + elemental gradient
-    const bg = ctx.createLinearGradient(0, bandY, w, bandY + bandH);
-    bg.addColorStop(0, '#07030c');
-    bg.addColorStop(0.5, c.dragon.eyeColor);
+    // Deep contrast backdrop + elemental gradient
+    ctx.fillStyle = '#07030c';
+    ctx.fillRect(0, bandY - 24, w, bandH + 48);
+    const bg = ctx.createLinearGradient(isLeft ? 0 : w, bandY, isLeft ? w : 0, bandY + bandH);
+    bg.addColorStop(0, c.dragon.eyeColor);
+    bg.addColorStop(0.55, 'rgba(18, 8, 30, 0.72)');
     bg.addColorStop(1, '#07030c');
-    ctx.fillStyle = '#08030d';
-    ctx.fillRect(0, bandY - 20, w, bandH + 40);
-    ctx.globalAlpha *= 0.42;
+    ctx.save();
+    ctx.globalAlpha *= 0.46;
     ctx.fillStyle = bg;
-    ctx.fillRect(0, bandY - 20, w, bandH + 40);
-    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+    ctx.fillRect(0, bandY - 24, w, bandH + 48);
+    ctx.restore();
 
     // Horizontal anime speed-lines
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    const dir = isLeft ? 1 : -1;
     for (let i = 0; i < 14; i++) {
-      const ly = bandY - 8 + i * 9;
-      const lx = ((prog * 900 + i * 173) % (w + 300)) - 150;
+      const ly = bandY - 8 + i * 10;
+      const lx = ((prog * 960 * dir + i * 173 + w * 2) % (w + 320)) - 160;
       ctx.lineWidth = (i % 3) + 1;
       ctx.beginPath();
-      ctx.moveTo(lx - 160, ly);
-      ctx.lineTo(lx + 160, ly - 4);
+      ctx.moveTo(lx - 150, ly);
+      ctx.lineTo(lx + 150, ly - 4);
       ctx.stroke();
     }
 
-    // Zoomed Dragon Portrait sliding smoothly inside the Cut-In band!
+    // Balanced, bounded Dragon / NPC Portrait in its dedicated half (never overlaps text)
+    const portraitX = isLeft ? w * 0.23 + (ease - 1) * 70 : w * 0.77 - (ease - 1) * 70;
+    const portraitY = bandY + bandH * 0.52;
+
+    // Elemental radial energy aura behind the portrait
+    const aura = ctx.createRadialGradient(portraitX, portraitY, 12, portraitX, portraitY, 155);
+    aura.addColorStop(0, c.dragon.eyeColor);
+    aura.addColorStop(0.5, 'rgba(255, 255, 255, 0.14)');
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha *= 0.75;
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(portraitX, portraitY, 155, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     const id = c.dragon.id;
     const castImg = DRAGON_CAST_SPRITES[id] || NPC_CAST_SPRITES[id];
     const atkImg = DRAGON_ATTACK_SPRITES[id] || NPC_ATTACK_SPRITES[id];
     const stImg = DRAGON_SPRITES[id] || NPC_SPRITES[id];
     const sprite = isSpriteReady(castImg) ? castImg : (isSpriteReady(atkImg) ? atkImg : stImg);
     if (isSpriteReady(sprite)) {
-      const slideX = c.playerId === 'P1'
-        ? 250 + prog * 55
-        : w - 250 - prog * 55;
-      const pH = 250;
-      const pW = pH * (sprite.naturalWidth / sprite.naturalHeight);
+      const fitScale = Math.min(290 / sprite.naturalWidth, 215 / sprite.naturalHeight) * (1 + prog * 0.06);
+      const dW = sprite.naturalWidth * fitScale;
+      const dH = sprite.naturalHeight * fitScale;
       ctx.save();
-      ctx.translate(slideX, bandY + bandH + 45);
-      ctx.scale(c.playerId === 'P1' ? 1 : -1, 1);
+      ctx.translate(portraitX, portraitY);
+      ctx.scale(isLeft ? 1 : -1, 1);
       ctx.shadowColor = c.dragon.eyeColor;
-      ctx.shadowBlur = 24;
-      ctx.drawImage(sprite, -pW * 0.50, -pH, pW, pH);
+      ctx.shadowBlur = 22;
+      ctx.drawImage(sprite, -dW * 0.5, -dH * 0.50, dW, dH);
       ctx.restore();
     }
 
-    // Bold Ultimate Title Typography
-    const textX = c.playerId === 'P1' ? w * 0.62 : w * 0.38;
+    // Bold Ultimate Title Typography cleanly centered in the opposite half
+    const textX = isLeft ? w * 0.64 : w * 0.36;
     ctx.textAlign = 'center';
     ctx.font = '900 14px Segoe UI, sans-serif';
     ctx.fillStyle = '#ffe088';
-    ctx.fillText(`★ ${c.dragon.name.toUpperCase()} — TUYỆT KỸ ★`, textX, bandY + 42);
+    ctx.fillText(`★ ${c.dragon.name.toUpperCase()} — TUYỆT KỸ ★`, textX, bandY + 46);
 
     ctx.font = 'italic 900 34px Segoe UI, sans-serif';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7;
     ctx.strokeStyle = '#050208';
-    ctx.strokeText(c.skillName.toUpperCase(), textX, bandY + 84);
+    ctx.strokeText(c.skillName.toUpperCase(), textX, bandY + 90);
+    ctx.shadowColor = c.dragon.eyeColor;
+    ctx.shadowBlur = 16;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(c.skillName.toUpperCase(), textX, bandY + 84);
+    ctx.fillText(c.skillName.toUpperCase(), textX, bandY + 90);
+    ctx.shadowBlur = 0;
 
     ctx.restore(); // unclip
 
@@ -658,8 +688,8 @@ export class VfxRenderer {
     ctx.shadowBlur = 18;
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(0, bandY + 14); ctx.lineTo(w, bandY - 14);
-    ctx.moveTo(0, bandY + bandH + 14); ctx.lineTo(w, bandY + bandH - 14);
+    ctx.moveTo(0, bandY + slant); ctx.lineTo(w, bandY - slant);
+    ctx.moveTo(0, bandY + bandH + slant); ctx.lineTo(w, bandY + bandH - slant);
     ctx.stroke();
 
     ctx.restore();

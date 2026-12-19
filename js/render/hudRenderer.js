@@ -2,6 +2,40 @@ import { CANVAS_WIDTH, CANVAS_HEIGHT, MANA, ELEMENTS } from '../config/constants
 import { DRAGONS, DRAGON_SPRITES, DRAGON_ATTACK_SPRITES, DRAGON_CAST_SPRITES, VFX_SPRITES, MENU_NPC_SPRITES, isSpriteReady } from '../config/dragons.js';
 import { getElementColor } from '../combat/elements.js';
 
+const STORY_BG_IMAGES = {};
+['bg_1', 'bg_2', 'bg_3', 'bg_4', 'bg_5'].forEach((k) => {
+  const img = new Image();
+  img.src = `assets/arenas/${k}.jpg`;
+  STORY_BG_IMAGES[k] = img;
+});
+
+function drawCoverImage(ctx, img, x, y, w, h, zoom = 1.04) {
+  if (!img || !img.complete || img.naturalWidth === 0) return;
+  const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight) * zoom;
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  ctx.drawImage(img, x + (w - dw) * 0.5, y + (h - dh) * 0.5, dw, dh);
+}
+
+function drawDragonPortrait(ctx, dragon, cx, cy, maxW, maxH, flip = false, pose = 'cast') {
+  if (!dragon) return;
+  const srcMap = pose === 'atk' ? DRAGON_ATTACK_SPRITES : (pose === 'idle' ? DRAGON_SPRITES : DRAGON_CAST_SPRITES);
+  const spr = isSpriteReady(srcMap[dragon.id]) ? srcMap[dragon.id] : DRAGON_SPRITES[dragon.id];
+  if (!isSpriteReady(spr)) return;
+  const crop = (srcMap === DRAGON_CAST_SPRITES && dragon.castCrop)
+    ? dragon.castCrop
+    : [0, 0, spr.naturalWidth, spr.naturalHeight];
+  const [sx, sy, sw, sh] = crop;
+  const sc = Math.min(maxW / sw, maxH / sh);
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (flip) ctx.scale(-1, 1);
+  ctx.shadowColor = dragon.eyeColor || '#ffd98e';
+  ctx.shadowBlur = 22;
+  ctx.drawImage(spr, sx, sy, sw, sh, -sw * sc * 0.5, -sh * sc * 0.5, sw * sc, sh * sc);
+  ctx.restore();
+}
+
 /**
  * Renders:
  * 1. Hands-Free 5-Dragon Selection Screen WITH full character artwork portraits!
@@ -216,7 +250,6 @@ export class HudRenderer {
   renderStoryIntro(ctx, storyData, storyTimer, nowSec, d1, d2) {
     const chapters = (storyData && storyData.chapters) || [];
     if (chapters.length === 0) return;
-    const TOTAL = storyData.duration || chapters[chapters.length - 1].end || 10.0;
 
     let chIdx = chapters.length - 1;
     for (let i = 0; i < chapters.length; i++) {
@@ -228,190 +261,311 @@ export class HudRenderer {
     const ch = chapters[chIdx];
     const localT = Math.max(0, storyTimer - ch.start);
     const dur = Math.max(1, ch.end - ch.start);
-    const alpha = localT < 0.75
-      ? localT / 0.75
-      : (localT > dur - 0.65 ? Math.max(0, (dur - localT) / 0.65) : 1);
+    const alpha = localT < 0.35
+      ? localT / 0.35
+      : (localT > dur - 0.35 ? Math.max(0, (dur - localT) / 0.35) : 1);
+    const accent = ch.accent || '#ffd98e';
+    const bgImg = STORY_BG_IMAGES[ch.bg || 'bg_1'];
+    const kenBurns = 1.04 + Math.min(1, localT / dur) * 0.08;
+    const hero = d1 || DRAGONS[0];
+    const rival = (ch.rivalId && DRAGONS.find((d) => d.id === ch.rivalId)) || d2 || DRAGONS[1];
 
+    // Comic Page Dark Ink Backdrop
     ctx.save();
-    const bg = ctx.createRadialGradient(CANVAS_WIDTH * 0.5, 265, 50, CANVAS_WIDTH * 0.5, 340, 780);
-    bg.addColorStop(0, 'rgba(30, 12, 44, 0.92)');
-    bg.addColorStop(1, 'rgba(5, 2, 10, 0.98)');
-    ctx.fillStyle = bg;
+    ctx.fillStyle = '#090611';
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-    // Floating elemental embers
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 18; i++) {
-      const p = (nowSec * 0.24 + i * 0.17) % 1;
-      const ex = ((i * 97 + Math.sin(nowSec * 0.8 + i) * 35) % CANVAS_WIDTH + CANVAS_WIDTH) % CANVAS_WIDTH;
-      const ey = CANVAS_HEIGHT - p * CANVAS_HEIGHT;
-      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.42;
-      ctx.fillStyle = ch.accent || '#ffd98e';
-      ctx.beginPath();
-      ctx.arc(ex, ey, 2.2 + (i % 3), 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.globalAlpha = 0.16;
+    drawCoverImage(ctx, bgImg, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, 1.15);
     ctx.restore();
 
-    // Dynamic Story Visual Stage (y = 70..385)
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    const cx = CANVAS_WIDTH * 0.5;
-    const cy = 236;
-
-    if (ch.visual === 'HERO_SOLO' && d1) {
-      // Selected Hero Dragon posing heroically over glowing elemental aura + signature VFX
-      const sigVfxKey = d1.element === 'FIRE' ? 'fire_s3'
-        : (d1.element === 'ICE' ? 'ice_s3'
-          : (d1.element === 'BOLT' ? 'bolt_s2'
-            : (d1.element === 'WIND' ? 'wind_s2' : 'earth_s3')));
-      const vfxSpr = VFX_SPRITES[sigVfxKey];
-      if (isSpriteReady(vfxSpr)) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(nowSec * 0.45);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.52 * alpha;
-        ctx.drawImage(vfxSpr, -128, -128, 256, 256);
-        ctx.restore();
+    // Subtle halftone comic dot pattern along top margin
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.06;
+    for (let gx = 16; gx < CANVAS_WIDTH; gx += 28) {
+      for (let gy = 14; gy < 60; gy += 18) {
+        ctx.beginPath();
+        ctx.arc(gx, gy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
       }
-      const heroSpr = isSpriteReady(DRAGON_CAST_SPRITES[d1.id]) ? DRAGON_CAST_SPRITES[d1.id] : DRAGON_SPRITES[d1.id];
-      if (isSpriteReady(heroSpr)) {
-        const crop = d1.castCrop || [0, 0, heroSpr.naturalWidth, heroSpr.naturalHeight];
-        const [sx, sy, sw, sh] = crop;
-        const sc = Math.min(340 / sw, 265 / sh);
-        ctx.save();
-        ctx.shadowColor = d1.eyeColor;
-        ctx.shadowBlur = 28;
-        ctx.drawImage(heroSpr, sx, sy, sw, sh, cx - sw * sc * 0.5, cy - sh * sc * 0.5 + Math.sin(nowSec * 3.2) * 6, sw * sc, sh * sc);
-        ctx.restore();
-      }
-    } else if (ch.visual === 'BOSS_PREVIEW' && d1) {
-      // Hero Dragon on Left facing the 3 Chapter Bosses on Right!
-      const heroSpr = isSpriteReady(DRAGON_CAST_SPRITES[d1.id]) ? DRAGON_CAST_SPRITES[d1.id] : DRAGON_SPRITES[d1.id];
-      if (isSpriteReady(heroSpr)) {
-        const crop = d1.castCrop || [0, 0, heroSpr.naturalWidth, heroSpr.naturalHeight];
-        const [sx, sy, sw, sh] = crop;
-        const sc = Math.min(280 / sw, 230 / sh);
-        ctx.save();
-        ctx.shadowColor = d1.eyeColor;
-        ctx.shadowBlur = 24;
-        ctx.drawImage(heroSpr, sx, sy, sw, sh, cx - 350, cy - sh * sc * 0.5 + Math.sin(nowSec * 3) * 5, sw * sc, sh * sc);
-        ctx.restore();
-      }
-      const bosses = [
-        { img: MENU_NPC_SPRITES.c1_cerberus, x: cx + 95, y: cy + 16, h: 175, col: '#ff5522' },
-        { img: MENU_NPC_SPRITES.c2_hydra, x: cx + 235, y: cy + 8, h: 185, col: '#45d4ff' },
-        { img: MENU_NPC_SPRITES.c3_chaos_dragon, x: cx + 365, y: cy - 8, h: 215, col: '#c46bff' },
-      ];
-      bosses.forEach((b) => {
-        if (isSpriteReady(b.img)) {
-          const bw = b.h * (b.img.naturalWidth / b.img.naturalHeight);
-          ctx.save();
-          ctx.translate(b.x, b.y);
-          ctx.scale(-1, 1);
-          ctx.shadowColor = b.col;
-          ctx.shadowBlur = 18;
-          ctx.drawImage(b.img, -bw * 0.5, -b.h * 0.5, bw, b.h);
-          ctx.restore();
-        }
-      });
-    } else {
-      // VERSUS_CLASH: Selected P1 Dragon vs Selected P2 Dragon!
-      const p1D = d1 || DRAGONS[0];
-      const p2D = d2 || DRAGONS[1];
-      const s1 = isSpriteReady(DRAGON_CAST_SPRITES[p1D.id]) ? DRAGON_CAST_SPRITES[p1D.id] : DRAGON_SPRITES[p1D.id];
-      const s2 = isSpriteReady(DRAGON_CAST_SPRITES[p2D.id]) ? DRAGON_CAST_SPRITES[p2D.id] : DRAGON_SPRITES[p2D.id];
-
-      if (isSpriteReady(VFX_SPRITES.bolt_magic_circle)) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(nowSec * 0.65);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.52 * alpha;
-        ctx.drawImage(VFX_SPRITES.bolt_magic_circle, -102, -102, 204, 204);
-        ctx.restore();
-      }
-      if (isSpriteReady(s1)) {
-        const [sx, sy, sw, sh] = p1D.castCrop || [0, 0, s1.naturalWidth, s1.naturalHeight];
-        const sc = Math.min(285 / sw, 235 / sh);
-        ctx.save();
-        ctx.shadowColor = p1D.eyeColor;
-        ctx.shadowBlur = 24;
-        ctx.drawImage(s1, sx, sy, sw, sh, cx - 350, cy - sh * sc * 0.5 + Math.sin(nowSec * 3.2) * 5, sw * sc, sh * sc);
-        ctx.restore();
-      }
-      if (isSpriteReady(s2)) {
-        const [sx, sy, sw, sh] = p2D.castCrop || [0, 0, s2.naturalWidth, s2.naturalHeight];
-        const sc = Math.min(285 / sw, 235 / sh);
-        ctx.save();
-        ctx.translate(cx + 215, cy + Math.sin(nowSec * 3.2 + 1.4) * 5);
-        ctx.scale(-1, 1);
-        ctx.shadowColor = p2D.eyeColor;
-        ctx.shadowBlur = 24;
-        ctx.drawImage(s2, sx, sy, sw, sh, -sw * sc * 0.5, -sh * sc * 0.5, sw * sc, sh * sc);
-        ctx.restore();
-      }
-      ctx.fillStyle = '#ffe066';
-      ctx.font = 'italic 900 34px Segoe UI, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('VS', cx, cy + 12);
     }
+    ctx.globalAlpha = 1;
 
-    // Story Narrative Box
-    ctx.textAlign = 'center';
-    ctx.fillStyle = ch.accent;
-    ctx.font = '800 13.5px Segoe UI, sans-serif';
-    ctx.fillText(ch.kicker, cx, 412);
+    // Top Comic Banner Title Bar (shifted below the HTML top toolbar so buttons never overlap it!)
+    ctx.fillStyle = 'rgba(10, 6, 18, 0.92)';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(42, 54, 395, 32, 6);
+    ctx.fill();
+    ctx.stroke();
 
+    ctx.textAlign = 'left';
+    ctx.fillStyle = accent;
+    ctx.font = '900 12.5px Segoe UI, sans-serif';
+    ctx.fillText(ch.kicker || `TRANG ${chIdx + 1}/${chapters.length}`, 58, 75);
+
+    ctx.textAlign = 'right';
     ctx.fillStyle = '#fff5e4';
-    ctx.shadowColor = ch.accent;
-    ctx.shadowBlur = 18;
-    ctx.font = '900 32px Segoe UI, sans-serif';
-    ctx.fillText(ch.title, cx, 454);
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 14;
+    ctx.font = 'italic 900 25px Segoe UI, sans-serif';
+    ctx.fillText(ch.title || '', CANVAS_WIDTH - 46, 79);
     ctx.shadowBlur = 0;
 
-    ctx.font = '600 17.5px Segoe UI, sans-serif';
-    ch.lines.forEach((ln, li) => {
-      const lineAlpha = Math.max(0, Math.min(1, (localT - li * 0.4) / 0.6)) * alpha;
+    // Helper: draw one angled ink-bordered comic panel using Path2D so inner strokes never overwrite the frame
+    const drawPanel = (pts, drawContent, glowCol = accent) => {
+      const path = new Path2D();
+      pts.forEach(([px, py], idx) => (idx === 0 ? path.moveTo(px, py) : path.lineTo(px, py)));
+      path.closePath();
+
       ctx.save();
-      ctx.globalAlpha = lineAlpha;
-      ctx.fillStyle = 'rgba(248, 238, 226, 0.94)';
-      ctx.fillText(ln, cx, 496 + li * 30);
+      ctx.save();
+      ctx.clip(path);
+      drawContent();
       ctx.restore();
-    });
+      ctx.strokeStyle = '#050208';
+      ctx.lineWidth = 9;
+      ctx.stroke(path);
+      ctx.strokeStyle = glowCol;
+      ctx.lineWidth = 2.6;
+      ctx.stroke(path);
+      ctx.restore();
+    };
+
+    // Main Multi-Panel Comic Spread (y = 98..434)
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const pTop = 98;
+    const pBot = 434;
+
+    if (ch.visual === 'ORIGIN_PANEL') {
+      drawPanel([[42, pTop], [790, pTop], [750, pBot], [42, pBot]], () => {
+        drawCoverImage(ctx, bgImg, 42, pTop, 760, pBot - pTop, kenBurns);
+        ctx.fillStyle = 'rgba(8, 4, 16, 0.34)';
+        ctx.fillRect(42, pTop, 760, pBot - pTop);
+        const vfxSpr = VFX_SPRITES[`${hero.element.toLowerCase()}_s3`];
+        if (isSpriteReady(vfxSpr)) {
+          ctx.save();
+          ctx.translate(410, 245);
+          ctx.rotate(nowSec * 0.35);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.48;
+          ctx.drawImage(vfxSpr, -165, -165, 330, 330);
+          ctx.restore();
+        }
+        drawDragonPortrait(ctx, hero, 410, 260 + Math.sin(nowSec * 2.5) * 5, 440, 315, false, 'cast');
+      });
+
+      drawPanel([[808, pTop], [1238, pTop], [1238, pBot], [768, pBot]], () => {
+        drawCoverImage(ctx, bgImg, 760, pTop, 500, pBot - pTop, 1.38);
+        ctx.fillStyle = 'rgba(14, 6, 24, 0.48)';
+        ctx.fillRect(760, pTop, 500, pBot - pTop);
+        drawDragonPortrait(ctx, hero, 1020, 285, 560, 400, true, 'atk');
+        ctx.fillStyle = accent;
+        ctx.font = 'italic 900 24px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#050208';
+        ctx.lineWidth = 6;
+        ctx.strokeText(hero.name.toUpperCase(), 1010, 398);
+        ctx.fillText(hero.name.toUpperCase(), 1010, 398);
+      });
+    } else if (ch.visual === 'RIVAL_PANEL' || ch.visual === 'VERSUS_CLASH') {
+      drawPanel([[42, pTop], [662, pTop], [608, pBot], [42, pBot]], () => {
+        drawCoverImage(ctx, bgImg, 42, pTop, 640, pBot - pTop, kenBurns);
+        ctx.fillStyle = 'rgba(8, 4, 16, 0.36)';
+        ctx.fillRect(42, pTop, 640, pBot - pTop);
+        drawDragonPortrait(ctx, hero, 335, 262 + Math.sin(nowSec * 2.8) * 5, 410, 300, false, 'cast');
+      }, hero.eyeColor || accent);
+
+      drawPanel([[680, pTop], [1238, pTop], [1238, pBot], [626, pBot]], () => {
+        drawCoverImage(ctx, STORY_BG_IMAGES[ch.bg === 'bg_1' ? 'bg_2' : 'bg_1'] || bgImg, 620, pTop, 640, pBot - pTop, kenBurns);
+        ctx.fillStyle = 'rgba(8, 4, 16, 0.36)';
+        ctx.fillRect(620, pTop, 640, pBot - pTop);
+        drawDragonPortrait(ctx, rival, 945, 262 + Math.sin(nowSec * 2.8 + 1.5) * 5, 410, 300, true, 'atk');
+      }, rival.eyeColor || accent);
+
+      ctx.save();
+      ctx.translate(644, 246);
+      ctx.rotate(-0.12);
+      ctx.fillStyle = '#090410';
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(-48, -32, 96, 64, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.font = 'italic 900 36px Segoe UI, sans-serif';
+      ctx.fillStyle = '#ffe066';
+      ctx.fillText('VS', 0, 12);
+      ctx.restore();
+    } else if (ch.visual === 'NPC_THREAT') {
+      const ids = (ch.npcIds && ch.npcIds.length > 0) ? ch.npcIds : ['c1_cerberus'];
+      drawPanel([[42, pTop], [460, pTop], [420, pBot], [42, pBot]], () => {
+        drawCoverImage(ctx, bgImg, 42, pTop, 430, pBot - pTop, kenBurns);
+        ctx.fillStyle = 'rgba(8, 4, 16, 0.42)';
+        ctx.fillRect(42, pTop, 430, pBot - pTop);
+        drawDragonPortrait(ctx, hero, 242, 264 + Math.sin(nowSec * 2.6) * 4, 340, 275, false, 'idle');
+      }, hero.eyeColor || accent);
+
+      drawPanel([[478, pTop], [1238, pTop], [1238, pBot], [438, pBot]], () => {
+        drawCoverImage(ctx, bgImg, 438, pTop, 800, pBot - pTop, kenBurns);
+        ctx.fillStyle = 'rgba(18, 4, 14, 0.45)';
+        ctx.fillRect(438, pTop, 800, pBot - pTop);
+        const slotW = 720 / ids.length;
+        ids.forEach((nid, i) => {
+          const spr = MENU_NPC_SPRITES[nid];
+          if (!isSpriteReady(spr)) return;
+          const cx = 480 + slotW * (i + 0.5);
+          const h = ids.length === 1 ? 310 : 250;
+          const w = Math.min(slotW * 0.92, h * (spr.naturalWidth / spr.naturalHeight));
+          const drawH = w * (spr.naturalHeight / spr.naturalWidth);
+          ctx.save();
+          ctx.translate(cx, 262 + Math.sin(nowSec * 2.4 + i) * 5);
+          ctx.scale(-1, 1);
+          ctx.shadowColor = accent;
+          ctx.shadowBlur = 22;
+          ctx.drawImage(spr, -w * 0.5, -drawH * 0.5, w, drawH);
+          ctx.restore();
+        });
+      }, '#ff5a45');
+    } else {
+      drawPanel([[42, pTop], [1238, pTop], [1238, pBot], [42, pBot]], () => {
+        drawCoverImage(ctx, bgImg, 42, pTop, 1196, pBot - pTop, kenBurns);
+        ctx.fillStyle = 'rgba(10, 4, 18, 0.42)';
+        ctx.fillRect(42, pTop, 1196, pBot - pTop);
+        drawDragonPortrait(ctx, hero, 255, 262 + Math.sin(nowSec * 2.8) * 5, 360, 290, false, 'cast');
+
+        const bossIds = (ch.npcIds && ch.npcIds.length > 0) ? ch.npcIds : ['c1_cerberus', 'c2_hydra', 'c3_chaos_dragon'];
+        const bossCols = ['#ff5522', '#45d4ff', '#c46bff'];
+        bossIds.forEach((bid, i) => {
+          const img = MENU_NPC_SPRITES[bid];
+          if (!isSpriteReady(img)) return;
+          const bx = bossIds.length === 1 ? 890 : (675 + i * 215);
+          const h = i === bossIds.length - 1 ? 260 : 210;
+          const w = h * (img.naturalWidth / img.naturalHeight);
+          ctx.save();
+          ctx.translate(bx, 268 - i * 10);
+          ctx.scale(-1, 1);
+          ctx.shadowColor = bossCols[i % bossCols.length];
+          ctx.shadowBlur = 22;
+          ctx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
+          ctx.restore();
+        });
+      });
+    }
     ctx.restore();
 
-    // Progress Bar & Skip Prompt
-    const barW = 480;
-    const barX = (CANVAS_WIDTH - barW) * 0.5;
-    const barY = 586;
-    const prog = Math.min(1, storyTimer / TOTAL);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, 5, 3);
-    ctx.fill();
-    ctx.fillStyle = ch.accent;
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW * prog, 5, 3);
-    ctx.fill();
+    // Comic Narration Box with Character-by-Character Typewriter Reveal!
+    const boxX = 42;
+    const boxY = 448;
+    const boxW = CANVAS_WIDTH - 290;
+    const boxH = 172;
 
-    const pulse = 0.72 + Math.sin(nowSec * 4.5) * 0.28;
     ctx.save();
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = 'rgba(28, 12, 42, 0.88)';
-    ctx.strokeStyle = '#ffd98e';
-    ctx.lineWidth = 1.6;
+    ctx.fillStyle = 'rgba(12, 7, 22, 0.95)';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    ctx.shadowBlur = 18;
     ctx.beginPath();
-    ctx.roundRect(cx - 210, 608, 420, 38, 19);
+    ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    const fullText = (ch.lines || []).join('\n');
+    ctx.font = '600 18.5px Segoe UI, sans-serif';
+    const maxTextW = boxW - 56;
+    const wrapped = [];
+    for (const para of fullText.split('\n')) {
+      const words = para.split(/\s+/);
+      let cur = '';
+      for (const w of words) {
+        const test = cur ? `${cur} ${w}` : w;
+        if (ctx.measureText(test).width > maxTextW && cur) {
+          wrapped.push(cur);
+          cur = w;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) wrapped.push(cur);
+    }
+
+    const totalChars = wrapped.reduce((s, l) => s + l.length, 0);
+    const visibleChars = Math.min(totalChars, Math.floor(localT * 48));
+    let remaining = visibleChars;
+    const typingDone = visibleChars >= totalChars;
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fff3e0';
+    let lastEndX = boxX + 28;
+    let lastEndY = boxY + 42;
+    wrapped.forEach((ln, li) => {
+      if (remaining <= 0) return;
+      const slice = ln.slice(0, remaining);
+      remaining -= ln.length;
+      const ty = boxY + 46 + li * 30;
+      ctx.fillText(slice, boxX + 28, ty);
+      lastEndX = boxX + 28 + ctx.measureText(slice).width + 4;
+      lastEndY = ty;
+    });
+
+    if (!typingDone && Math.floor(nowSec * 6) % 2 === 0) {
+      ctx.fillStyle = accent;
+      ctx.fillRect(lastEndX, lastEndY - 17, 3, 22);
+    }
+
+    ctx.textAlign = 'right';
+    ctx.font = '700 12.5px Segoe UI, sans-serif';
+    ctx.fillStyle = typingDone ? accent : 'rgba(255, 255, 255, 0.55)';
+    ctx.fillText(
+      typingDone
+        ? (chIdx < chapters.length - 1 ? 'CLICK / SPACE: Trang tiếp ▶' : 'CLICK / SPACE: Vào trận ⚔')
+        : 'Đang hiện chữ... (CLICK / SPACE để hiện hết)',
+      boxX + boxW - 22,
+      boxY + boxH - 16
+    );
+    ctx.restore();
+
+    // Segmented Page Progress Bar
+    const barW = 540;
+    const barX = (CANVAS_WIDTH - barW) * 0.5;
+    const barY = 636;
+    const gap = 8;
+    const segW = (barW - gap * (chapters.length - 1)) / chapters.length;
+    chapters.forEach((seg, i) => {
+      const sx = barX + i * (segW + gap);
+      const segDur = Math.max(0.1, seg.end - seg.start);
+      const fillP = i < chIdx ? 1 : (i > chIdx ? 0 : Math.min(1, localT / segDur));
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.roundRect(sx, barY, segW, 6, 3);
+      ctx.fill();
+      if (fillP > 0) {
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.roundRect(sx, barY, segW * fillP, 6, 3);
+        ctx.fill();
+      }
+    });
+
+    // Bottom Control Hint Pill
+    ctx.save();
+    ctx.fillStyle = 'rgba(24, 10, 36, 0.88)';
+    ctx.strokeStyle = 'rgba(255, 217, 142, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(CANVAS_WIDTH * 0.5 - 235, 654, 470, 34, 17);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#ffe5b4';
-    ctx.font = '800 13.5px Segoe UI, sans-serif';
+    ctx.font = '800 12.5px Segoe UI, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('▶ CLICK · SPACE · ENTER · ✊ NẮM ĐẤM ĐỂ VÀO TRẬN', cx, 632);
+    ctx.fillText('SPACE / ENTER / CLICK: Qua trang  ·  ESC: Bỏ qua vào trận', CANVAS_WIDTH * 0.5, 676);
     ctx.restore();
 
     ctx.restore();
@@ -865,6 +1019,95 @@ export class HudRenderer {
       }
       ctx.restore();
     }
+  }
+
+  renderBanter(ctx, p1, p2, banterData, idx, lineTimer, lineDur) {
+    if (!banterData || !banterData.lines || idx < 0 || idx >= banterData.lines.length) return;
+    const entry = banterData.lines[idx];
+    const isLeft = entry.side === 'p1';
+    const speakerFighter = isLeft ? p1 : p2;
+    const accent = (speakerFighter.dragon && speakerFighter.dragon.eyeColor) || (isLeft ? '#ffd878' : '#7ae6ff');
+
+    const pop = Math.min(1, lineTimer / 0.18);
+    const fadeOut = lineTimer > lineDur - 0.25 ? Math.max(0, (lineDur - lineTimer) / 0.25) : 1;
+    const alpha = Math.min(1, pop * fadeOut);
+
+    // Measure wrapped lines (max 2-3 crisp lines inside speech bubble)
+    ctx.save();
+    ctx.font = '600 17px Segoe UI, sans-serif';
+    const boxW = 460;
+    const padX = 20;
+    const maxTextW = boxW - padX * 2;
+    const words = String(entry.text).split(/\s+/);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? `${cur} ${w}` : w;
+      if (ctx.measureText(test).width > maxTextW && cur) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) lines.push(cur);
+
+    const lineH = 24;
+    const boxH = 52 + lines.length * lineH;
+    const targetX = Math.max(120, Math.min(CANVAS_WIDTH - 120, speakerFighter.x));
+    const bx = Math.max(36, Math.min(CANVAS_WIDTH - boxW - 36, targetX - boxW * 0.5));
+    const by = Math.max(110, Math.min(CANVAS_HEIGHT - 220, speakerFighter.y - 240 - boxH));
+    const tailX = Math.max(bx + 36, Math.min(bx + boxW - 36, targetX));
+
+    ctx.globalAlpha = alpha;
+    ctx.translate(tailX, by + boxH);
+    ctx.scale(0.92 + pop * 0.08, 0.92 + pop * 0.08);
+    ctx.translate(-tailX, -(by + boxH));
+
+    // Speech bubble body + pointer tail
+    ctx.fillStyle = 'rgba(10, 6, 20, 0.92)';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.beginPath();
+    ctx.moveTo(tailX - 12, by + boxH - 1);
+    ctx.lineTo(tailX, by + boxH + 16);
+    ctx.lineTo(tailX + 12, by + boxH - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Speaker header
+    ctx.textAlign = 'left';
+    ctx.font = '800 13px Segoe UI, sans-serif';
+    ctx.fillStyle = accent;
+    ctx.fillText(entry.speaker.toUpperCase(), bx + padX, by + 24);
+
+    ctx.textAlign = 'right';
+    ctx.font = '700 11px Segoe UI, sans-serif';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+    ctx.fillText(`${idx + 1}/${banterData.lines.length}`, bx + boxW - padX, by + 23);
+
+    // Dialogue text
+    ctx.textAlign = 'left';
+    ctx.font = '600 17px Segoe UI, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    lines.forEach((ln, i) => {
+      ctx.fillText(ln, bx + padX, by + 50 + i * lineH);
+    });
+
+    // Progress bar inside bottom edge so player sees it advances automatically
+    const prog = Math.max(0, Math.min(1, lineTimer / lineDur));
+    ctx.fillStyle = accent;
+    ctx.fillRect(bx + 12, by + boxH - 5, (boxW - 24) * prog, 3);
+    ctx.restore();
   }
 
   _drawPlayerTopHud(ctx, f, x, alignRight, wins, matchState = null) {
