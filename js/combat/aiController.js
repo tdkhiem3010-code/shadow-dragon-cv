@@ -59,37 +59,35 @@ export class AiController {
     const threat = this._detectIncomingThreat(ai, player, combat);
 
     if (threat) {
-      // Chapter 3 & Chapter 2 Bosses: Attempt timed Perfect Parry right before impact!
+      // Chapter 3 & Chapter 2 Bosses: Occasional fair Perfect Parry attempts (tuned for CV play)
       if ((chapter >= 3 || (chapter === 2 && isBoss)) && threat.eta <= 0.16 && this.parryAttemptCd <= 0 && ai.grounded) {
-        const parryChance = npc.id === 'c3_chaos_dragon' ? 0.58 : (chapter === 3 ? 0.40 : 0.25);
-        this.parryAttemptCd = chapter === 3 ? 2.6 : 3.6;
+        const parryChance = npc.id === 'c3_chaos_dragon' ? 0.22 : (chapter === 3 ? 0.15 : 0.10);
+        this.parryAttemptCd = chapter === 3 ? 4.8 : 6.0;
         if (Math.random() < parryChance) {
-          // Briefly drop guard if already holding so guardStartTime resets for fresh Parry window!
           if (!ai.isGuarding) {
-            this.guardHoldTimer = 0.24;
+            this.guardHoldTimer = 0.22;
           }
         }
       }
 
-      // Chapter 2+ Projectile Dodge (Jump or Fly over directional S1 / basic projectiles)
+      // Chapter 2+ Projectile Dodge (tuned down so CV players land S1 reliably)
       if (threat.isDirectional && threat.eta < 0.36 && ai.grounded && this.guardHoldTimer <= 0) {
-        const dodgeChance = npc.id === 'c2_griffin' ? 0.80 : (chapter >= 2 ? 0.48 : 0.18);
+        const dodgeChance = npc.id === 'c2_griffin' ? 0.40 : (chapter >= 2 ? 0.24 : 0.10);
         if (Math.random() < dodgeChance) {
           if (npc.id === 'c2_griffin' || npc.id === 'c3_void_mage' || npc.id === 'c3_chaos_dragon') {
-            this.flyHoldTimer = 1.15;
+            this.flyHoldTimer = 0.9;
           } else {
             out.jumpPressed = true;
             out.jumpZoneActive = true;
           }
         } else if (this.parryAttemptCd > 0) {
-          const blockChance = npc.id === 'c2_frost_knight' ? 0.75 : (chapter * 0.20 + (isBoss ? 0.15 : 0));
-          if (Math.random() < blockChance) this.guardHoldTimer = 0.42;
+          const blockChance = npc.id === 'c2_frost_knight' ? 0.38 : (chapter * 0.10 + (isBoss ? 0.08 : 0));
+          if (Math.random() < blockChance) this.guardHoldTimer = 0.34;
         }
       } else if (!threat.isDirectional && ai.grounded && this.guardHoldTimer <= 0) {
-        // Sure-hit S2/S3/S4 or close melee incoming -> reactive Guard!
-        const guardChance = npc.id === 'c2_frost_knight' ? 0.72 : (0.16 + chapter * 0.15 + (isBoss ? 0.12 : 0));
-        if (Math.random() < guardChance && Math.random() < dt * 9) {
-          this.guardHoldTimer = 0.48;
+        const guardChance = npc.id === 'c2_frost_knight' ? 0.36 : (0.08 + chapter * 0.08 + (isBoss ? 0.06 : 0));
+        if (Math.random() < guardChance && Math.random() < dt * 7) {
+          this.guardHoldTimer = 0.38;
         }
       }
     }
@@ -148,8 +146,8 @@ export class AiController {
           ai.state === FIGHTER_STATES.ATTACK_1 ||
           ai.state === FIGHTER_STATES.ATTACK_2;
         this.actionCooldown = inCombo
-          ? (chapter >= 2 ? 0.22 : 0.30)
-          : (chapter === 3 ? 0.46 : (chapter === 2 ? 0.62 : 0.82));
+          ? (chapter >= 2 ? 0.42 : 0.54)
+          : (chapter === 3 ? 0.72 : (chapter === 2 ? 0.90 : 1.15));
       }
     }
 
@@ -190,8 +188,8 @@ export class AiController {
 
     if (candidates.length === 0) return 0;
 
-    // Gate overall skill frequency by chapter so Chapter 1 feels approachable
-    const castDesire = chapter === 3 ? 0.72 : (chapter === 2 ? 0.55 : 0.38);
+    // Gate overall skill frequency by chapter so Campaign is fun & beatable with Webcam CV
+    const castDesire = chapter === 3 ? 0.44 : (chapter === 2 ? 0.34 : 0.24);
     if (Math.random() > castDesire) return 0;
 
     candidates.sort((a, b) => b.score - a.score);

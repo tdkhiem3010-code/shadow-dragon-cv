@@ -202,7 +202,7 @@ export class CombatSystem {
     const startX = a.x + dir * 62;
     const s1Y = a.isFlying ? a.y - 78 : ARENA.GROUND_Y - 78;
 
-    if (this.onEvent) this.onEvent('SKILL', skill.element);
+    if (this.onEvent) this.onEvent('SKILL', skill.element, { actor: a, isUltimate: !!skill.isUltimate });
 
     const common = {
       id: skill.id,
@@ -618,7 +618,7 @@ export class CombatSystem {
           this.vfx.spawnTypedParticles(wall.x, fx.y, 'rock', '#ffb845', 16);
           this.vfx.spawnShockRing(wall.x, fx.y, '#ffb845', 75, 0.22);
           this.vfx.addFloatingText(wall.x, ARENA.GROUND_Y - 210, 'TƯỜNG ĐÁ CHẶN!', '#ffb845', 15);
-          if (this.onEvent) this.onEvent('GUARD');
+          if (this.onEvent) this.onEvent('GUARD', null, { defender: target });
           this.effects.splice(i, 1);
           continue;
         }
@@ -767,7 +767,7 @@ export class CombatSystem {
       this.vfx.spawnShockRing(defender.x + defender.facing * 24, defender.y - 82, '#ffffff', 95, 0.28);
       this.vfx.spawnTypedParticles(defender.x + defender.facing * 24, defender.y - 82, 'spark', '#ffffff', 20);
       this.vfx.addFloatingText(defender.x, defender.y - 165, `PERFECT PARRY! +${MANA.ON_PERFECT_PARRY}MP`, '#ffffff', 20);
-      if (this.onEvent) this.onEvent('PARRY');
+      if (this.onEvent) this.onEvent('PARRY', null, { defender });
 
       // Hàn Sương Long Passive — Sương Giáp Phản Chấn: also grants Ice Armor on Perfect Parry!
       if (defender.dragon.id === 'ice_dragon' && defender.icePassiveCd <= 0) {
@@ -831,7 +831,7 @@ export class CombatSystem {
 
         this.vfx.spawnTypedParticles(defender.x + defender.facing * 24, defender.y - 82, 'spark', '#aaddff', 8);
         this.vfx.addFloatingText(defender.x, defender.y - 148, `CHẶN -${reduced}`, '#cce6ff', 13);
-        if (this.onEvent) this.onEvent('GUARD');
+        if (this.onEvent) this.onEvent('GUARD', null, { defender });
         return;
       }
     }
@@ -936,7 +936,7 @@ export class CombatSystem {
     this.vfx.addFloatingText(defender.x + (Math.random() - 0.5) * 24, defender.y - 118, label, color, hit.isUltimate && hit.isFinalHit ? 25 : 16);
     this.gameLoop.triggerHitStop(hit.isUltimate && hit.isFinalHit ? 0.085 : (hit.isBasic ? 0.03 : 0.042));
     this.vfx.shake(hit.isUltimate && hit.isFinalHit ? 11 : (hit.isBasic ? 3 : 5.5), 0.14);
-    if (this.onEvent) this.onEvent(hit.isFinalHit && !hit.isBasic ? 'HIT_HEAVY' : 'HIT_LIGHT');
+    if (this.onEvent) this.onEvent(hit.isFinalHit && !hit.isBasic ? 'HIT_HEAVY' : 'HIT_LIGHT', null, { attacker, defender, dmg: finalDmg });
   }
 
   _dealDamageWithShield(defender, dmg) {

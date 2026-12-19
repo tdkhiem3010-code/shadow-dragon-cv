@@ -1,7 +1,7 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT } from './config/constants.js';
 import { DRAGONS, preloadDragonSprites } from './config/dragons.js';
 import { NPCS, CHAPTERS, preloadNpcSprites } from './config/npcs.js';
-import { getSingleDragonStory, getVersusStory, getPreFightBanter, CHAPTER_TRANSITION_STORIES } from './config/stories.js';
+import { getSingleDragonStory, getVersusStory, getPreFightBanter, getEndingStory, CHAPTER_TRANSITION_STORIES } from './config/stories.js';
 import { GameLoop } from './core/gameLoop.js';
 import { InputManager } from './core/inputManager.js';
 import { ArenaRenderer } from './render/arenaRenderer.js';
@@ -57,7 +57,73 @@ const BANTER_LINE_DUR = 2.4;
 let campaignStageIdx = 0;      // 0..8 across 3 Chapters × 3 Monsters
 let campaignDefeated = false;  // true when P1 lost current Campaign stage (Enter = Retry stage)
 let pendingChapterIntro = false;
+let pendingEndingIntro = false;
 let handTracker = null;
+
+const RECORD_KEY = 'shadow_dragon_records_v1';
+let matchStats = createEmptyStats();
+let matchSummary = null;
+
+function createEmptyStats() {
+  return { dmgDealt: 0, dmgTaken: 0, parries: 0, guards: 0, ults: 0, fightSec: 0 };
+}
+
+function loadRecords() {
+  try {
+    return JSON.parse(localStorage.getItem(RECORD_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function computeRank(stats, won) {
+  const score = Math.round(
+    stats.parries * 35 +
+    stats.guards * 8 +
+    stats.ults * 15 +
+    Math.max(0, 60 - stats.fightSec * 0.4) +
+    Math.max(0, 40 - stats.dmgTaken * 0.04)
+  );
+  if (!won) return { rank: 'C', score };
+  if (score >= 135) return { rank: 'SS', score };
+  if (score >= 95) return { rank: 'S', score };
+  if (score >= 65) return { rank: 'A', score };
+  return { rank: 'B', score };
+}
+
+function buildMatchSummary(won, label) {
+  const { rank, score } = computeRank(matchStats, won);
+  const recs = loadRecords();
+  const dragonKey = p1.dragon.id;
+  const prev = recs[dragonKey] || { wins: 0, bestRank: 'C', bestScore: 0, bestSec: null };
+  if (won) {
+    prev.wins = (prev.wins || 0) + 1;
+    const order = { SS: 5, S: 4, A: 3, B: 2, C: 1 };
+    if (order[rank] > (order[prev.bestRank] || 0)) prev.bestRank = rank;
+    if (score > (prev.bestScore || 0)) prev.bestScore = score;
+    if (prev.bestSec === null || matchStats.fightSec < prev.bestSec) prev.bestSec = Math.round(matchStats.fightSec);
+    recs[dragonKey] = prev;
+    try { localStorage.setItem(RECORD_KEY, JSON.stringify(recs)); } catch {}
+  }
+  return {
+    won,
+    label,
+    rank,
+    score,
+    heroId: p1.dragon.id,
+    heroName: p1.dragon.name,
+    heroColor: p1.dragon.eyeColor || '#ffd878',
+    dmgDealt: Math.round(matchStats.dmgDealt),
+    dmgTaken: Math.round(matchStats.dmgTaken),
+    parries: matchStats.parries,
+    guards: matchStats.guards,
+    ults: matchStats.ults,
+    fightSec: Math.round(matchStats.fightSec),
+    bestRank: prev.bestRank || rank,
+    bestScore: prev.bestScore || score,
+    totalWins: prev.wins || 0,
+  };
+}
 
 function syncCameraLayout() {
   const singleCam = phase === 'MODE_MENU' || gameMode === 'SINGLE';
@@ -121,6 +187,17 @@ function enterStoryBeforeMatch() {
 function finishStoryIntoMatch() {
   if (phase !== 'STORY_INTRO') return;
   sound.unlock();
+  if (pendingEndingIntro) {
+    pendingEndingIntro = false;
+    phase = 'MATCH_END';
+    campaignDefeated = false;
+    matchSummary = buildMatchSummary(true, 'PHÁ ĐẢO 3 CHƯƠNG');
+    matchState.bannerText = 'PHÁ ĐẢO 3 CHƯƠNG!';
+    matchState.subBannerText = `${p1.dragon.name} ĐĂNG QUANG ĐỆ NHẤT LONG VƯƠNG!`;
+    matchState.bannerColor = '#ffe066';
+    sound.playRoar(false);
+    return;
+  }
   if (gameMode === 'SINGLE' && pendingChapterIntro) {
     pendingChapterIntro = false;
     startCampaignStage();
@@ -247,11 +324,15 @@ function startMatch() {
   if (gameMode === 'SINGLE') {
     campaignStageIdx = 0;
     campaignDefeated = false;
+    matchStats = createEmptyStats();
+    matchSummary = null;
     matchState.p1Wins = 0;
     matchState.p2Wins = 0;
     startCampaignStage();
     return;
   }
+  matchStats = createEmptyStats();
+  matchSummary = null;
   arena.setChapterTheme(1);
   p1.playerId = 'P1';
   p2.playerId = 'P2';
@@ -389,6 +470,7 @@ function updateMatch(dt, rawDt) {
 
   if (phase === 'FIGHT') {
     matchState.roundTimer = Math.max(0, matchState.roundTimer - dt);
+    matchStats.fightSec += dt;
     const p2Input = gameMode === 'SINGLE' ? ai.computeInput(p2, p1, dt, combat) : input.p2;
     p1.update(input.p1, p2, dt, elapsedSec, combat);
     p2.update(p2Input, p1, dt, elapsedSec, combat);
@@ -431,11 +513,12 @@ function updateMatch(dt, rawDt) {
       if (gameMode === 'SINGLE') {
         if (matchState.lastBoutP1Won) {
           if (campaignStageIdx >= NPCS.length - 1) {
-            phase = 'MATCH_END';
-            campaignDefeated = false;
-            matchState.bannerText = 'PHÁ ĐẢO 3 CHƯƠNG!';
-            matchState.subBannerText = `${p1.dragon.name} ĐĂNG QUANG ĐỆ NHẤT LONG VƯƠNG! (ENTER / CLICK: Về Menu)`;
-            matchState.bannerColor = '#ffe066';
+            activeStory = getEndingStory(p1.dragon);
+            storyTimer = 0;
+            pendingEndingIntro = true;
+            arena.setChapterTheme(3);
+            phase = 'STORY_INTRO';
+            sound.setBgmMood('MENU');
             sound.playRoar(false);
           } else {
             campaignStageIdx++;
@@ -455,6 +538,7 @@ function updateMatch(dt, rawDt) {
         } else {
           phase = 'MATCH_END';
           campaignDefeated = true;
+          matchSummary = buildMatchSummary(false, `THẤT BẠI ẢI ${campaignStageIdx + 1}/9`);
           matchState.bannerText = `THẤT BẠI TẠI ẢI ${campaignStageIdx + 1}/9`;
           matchState.subBannerText = 'ENTER / SPACE / CLICK: Phục thù Ải này  ·  ESC: Về Menu Chính';
           matchState.bannerColor = '#ff5c45';
@@ -465,6 +549,7 @@ function updateMatch(dt, rawDt) {
       if (matchState.p1Wins >= 2 || matchState.p2Wins >= 2) {
         phase = 'MATCH_END';
         const winner = matchState.p1Wins >= 2 ? `P1 · ${p1.dragon.name}` : `P2 · ${p2.dragon.name}`;
+        matchSummary = buildMatchSummary(matchState.p1Wins >= 2, `${winner} THẮNG`);
         matchState.bannerText = `${winner} CHIẾN THẮNG!`;
         matchState.subBannerText = 'Nhấn ENTER, SPACE hoặc CLICK để về Menu';
         matchState.bannerColor = '#ffe066';
@@ -532,12 +617,15 @@ const loop = new GameLoop(
     if (phase === 'MODE_MENU') {
       hud.renderModeMenu(ctx, menuState, elapsedSec);
     } else if (phase === 'SELECT') {
-      hud.renderSelectScreen(ctx, selectState, elapsedSec, gameMode);
+      hud.renderSelectScreen(ctx, selectState, elapsedSec, gameMode, loadRecords());
     } else if (phase === 'STORY_INTRO') {
       hud.renderStoryIntro(ctx, activeStory, storyTimer, elapsedSec, DRAGONS[selectState.p1Idx], DRAGONS[selectState.p2Idx]);
     } else if (phase === 'BANTER') {
       hud.renderMatchHud(ctx, p1, p2, matchState, elapsedSec);
       hud.renderBanter(ctx, p1, p2, banterData, banterIdx, banterLineTimer, BANTER_LINE_DUR);
+    } else if (phase === 'MATCH_END' && matchSummary) {
+      hud.renderMatchHud(ctx, p1, p2, matchState, elapsedSec);
+      hud.renderMatchSummary(ctx, matchSummary, gameMode === 'SINGLE' && campaignDefeated);
     } else {
       hud.renderMatchHud(ctx, p1, p2, matchState, elapsedSec);
     }
@@ -547,13 +635,25 @@ const loop = new GameLoop(
 );
 
 combat = new CombatSystem(vfx, loop);
-combat.onEvent = (type, payload) => {
-  if (type === 'PARRY') sound.playParry();
-  else if (type === 'GUARD') sound.playGuard();
-  else if (type === 'HIT_LIGHT') sound.playHit(false);
-  else if (type === 'HIT_HEAVY') sound.playHit(true);
-  else if (type === 'SKILL') sound.playSkill(payload);
-  else if (type === 'KO') sound.playGong();
+combat.onEvent = (type, payload, meta) => {
+  if (type === 'PARRY') {
+    sound.playParry();
+    if (meta && meta.defender && meta.defender.playerId === 'P1') matchStats.parries++;
+  } else if (type === 'GUARD') {
+    sound.playGuard();
+    if (meta && meta.defender && meta.defender.playerId === 'P1') matchStats.guards++;
+  } else if (type === 'HIT_LIGHT' || type === 'HIT_HEAVY') {
+    sound.playHit(type === 'HIT_HEAVY');
+    if (meta && meta.dmg) {
+      if (meta.attacker && meta.attacker.playerId === 'P1') matchStats.dmgDealt += meta.dmg;
+      if (meta.defender && meta.defender.playerId === 'P1') matchStats.dmgTaken += meta.dmg;
+    }
+  } else if (type === 'SKILL') {
+    sound.playSkill(payload);
+    if (meta && meta.isUltimate && meta.actor && meta.actor.playerId === 'P1') matchStats.ults++;
+  } else if (type === 'KO') {
+    sound.playGong();
+  }
 };
 
 function syncAudioBtn() {

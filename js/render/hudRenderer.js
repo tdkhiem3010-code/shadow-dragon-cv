@@ -571,7 +571,7 @@ export class HudRenderer {
     ctx.restore();
   }
 
-  renderSelectScreen(ctx, selectState, nowSec, gameMode = 'VERSUS') {
+  renderSelectScreen(ctx, selectState, nowSec, gameMode = 'VERSUS', records = {}) {
     ctx.save();
     // Deep dragon sanctum backdrop with radial warm-violet spotlight
     const bgGrad = ctx.createRadialGradient(
@@ -687,6 +687,26 @@ export class HudRenderer {
       ctx.fill();
 
       this._drawLobbyPedestal(ctx, portraitCx, cy + 174, d.eyeColor, hovered, isLockingThisCard, nowSec + i);
+
+      // Saved best-rank badge on dragon card
+      const rec = records && records[d.id];
+      if (rec && rec.wins > 0) {
+        const rCols = { SS: '#ff5c8a', S: '#ffe066', A: '#66f0b0', B: '#66d9ff', C: '#ff7a66' };
+        const rc = rCols[rec.bestRank] || '#ffd98e';
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 6, 20, 0.9)';
+        ctx.strokeStyle = rc;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x + cardW - 50, y + 10, 40, 26, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = rc;
+        ctx.font = 'italic 900 14px Segoe UI, sans-serif';
+        ctx.fillText(rec.bestRank, x + cardW - 30, y + 28);
+        ctx.restore();
+      }
 
       // Select full-wingspan cropped Dragon sprite (Stance -> Roaring Cast on lock!)
       const useCast = isLockingThisCard && isSpriteReady(DRAGON_CAST_SPRITES[d.id]);
@@ -1107,6 +1127,194 @@ export class HudRenderer {
     const prog = Math.max(0, Math.min(1, lineTimer / lineDur));
     ctx.fillStyle = accent;
     ctx.fillRect(bx + 12, by + boxH - 5, (boxW - 24) * prog, 3);
+    ctx.restore();
+  }
+
+  renderMatchSummary(ctx, s, canRetry) {
+    const rankColors = { SS: '#ff5c8a', S: '#ffe066', A: '#66f0b0', B: '#66d9ff', C: '#ff7a66' };
+    const rCol = rankColors[s.rank] || '#ffd98e';
+    const hero = DRAGONS.find((d) => d.id === s.heroId) || DRAGONS[0];
+    const w = 780;
+    const h = 338;
+    const x = (CANVAS_WIDTH - w) * 0.5;
+    const y = 308;
+
+    ctx.save();
+    // Soft cinematic scrim focusing attention on the summary card
+    ctx.fillStyle = 'rgba(4, 2, 10, 0.52)';
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    // Outer glow & rich gradient card background
+    const cardBg = ctx.createLinearGradient(x, y, x + w, y + h);
+    cardBg.addColorStop(0, 'rgba(18, 9, 32, 0.96)');
+    cardBg.addColorStop(0.5, 'rgba(11, 6, 22, 0.97)');
+    cardBg.addColorStop(1, 'rgba(20, 10, 34, 0.96)');
+    ctx.fillStyle = cardBg;
+    ctx.strokeStyle = rCol;
+    ctx.lineWidth = 2.6;
+    ctx.shadowColor = rCol;
+    ctx.shadowBlur = 24;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Inner subtle hairline frame
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x + 8, y + 8, w - 16, h - 16, 13);
+    ctx.stroke();
+
+    // Header gradient bar
+    const hdrG = ctx.createLinearGradient(x, y, x + w, y);
+    hdrG.addColorStop(0, s.won ? 'rgba(255, 200, 70, 0.24)' : 'rgba(255, 90, 70, 0.24)');
+    hdrG.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
+    hdrG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = hdrG;
+    ctx.beginPath();
+    ctx.roundRect(x + 10, y + 10, w - 20, 44, [11, 11, 0, 0]);
+    ctx.fill();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = s.won ? '#ffe088' : '#ff8c78';
+    ctx.font = '900 15px Segoe UI, sans-serif';
+    ctx.fillText(`★  TỔNG KẾT TRẬN ĐẤU · ${s.heroName.toUpperCase()}`, x + 28, y + 37);
+
+    // Record pill on top-right
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = 'rgba(255, 224, 136, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x + w - 216, y + 18, 190, 28, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe6be';
+    ctx.font = '700 12px Segoe UI, sans-serif';
+    ctx.fillText(`Kỷ lục: ${s.bestRank}  ·  ${s.totalWins} thắng`, x + w - 121, y + 36);
+
+    // LEFT COLUMN: Dragon Portrait over elemental spotlight
+    const pCx = x + 124;
+    const pCy = y + 168;
+    const aura = ctx.createRadialGradient(pCx, pCy, 10, pCx, pCy, 105);
+    aura.addColorStop(0, hero.eyeColor || rCol);
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.save();
+    ctx.globalAlpha = 0.38;
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(pCx, pCy, 105, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawDragonPortrait(ctx, hero, pCx, pCy + 6, 198, 178, false, s.won ? 'cast' : 'idle');
+
+    // Vertical divider
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x + 236, y + 72);
+    ctx.lineTo(x + 236, y + 266);
+    ctx.moveTo(x + 412, y + 72);
+    ctx.lineTo(x + 412, y + 266);
+    ctx.stroke();
+
+    // CENTER COLUMN: Rank Shield Medallion + Score Bar
+    const mCx = x + 324;
+    const mCy = y + 150;
+    ctx.save();
+    ctx.translate(mCx, mCy);
+    ctx.rotate(Math.PI * 0.25);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.strokeStyle = rCol;
+    ctx.lineWidth = 3.2;
+    ctx.shadowColor = rCol;
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.roundRect(-52, -52, 104, 104, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-43, -43, 86, 86, 10);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = rCol;
+    ctx.font = s.rank.length > 1 ? 'italic 900 50px Segoe UI, sans-serif' : 'italic 900 66px Segoe UI, sans-serif';
+    ctx.fillText(s.rank, mCx, mCy + 20);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 14px Segoe UI, sans-serif';
+    ctx.fillText(`ĐIỂM: ${s.score}`, mCx, y + 238);
+
+    // Score progress bar toward SS (135)
+    const sbW = 136;
+    const sbX = mCx - sbW * 0.5;
+    const sbY = y + 248;
+    const sbP = Math.max(0, Math.min(1, s.score / 135));
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath();
+    ctx.roundRect(sbX, sbY, sbW, 7, 4);
+    ctx.fill();
+    ctx.fillStyle = rCol;
+    ctx.beginPath();
+    ctx.roundRect(sbX, sbY, sbW * sbP, 7, 4);
+    ctx.fill();
+
+    // RIGHT COLUMN: 6 sleek stat rows with mini meter bars
+    const stats = [
+      ['Sát thương gây', s.dmgDealt, `${s.dmgDealt}`, 1500, '#ff8a5c'],
+      ['Sát thương nhận', s.dmgTaken, `${s.dmgTaken}`, 1200, '#ff5c77'],
+      ['Perfect Parry', s.parries, `${s.parries}`, 5, '#ffe066'],
+      ['Đỡ đòn (Guard)', s.guards, `${s.guards}`, 8, '#66d9ff'],
+      ['Tuyệt kỹ S4', s.ults, `${s.ults}`, 4, '#c46bff'],
+      ['Thời gian', Math.min(180, s.fightSec), `${s.fightSec}s`, 180, '#66f0b0'],
+    ];
+    stats.forEach(([label, num, valText, maxVal, col], i) => {
+      const rx = x + 434;
+      const ry = y + 84 + i * 31;
+      const rw = 318;
+      ctx.textAlign = 'left';
+      ctx.font = '600 12.5px Segoe UI, sans-serif';
+      ctx.fillStyle = 'rgba(225, 230, 248, 0.85)';
+      ctx.fillText(label, rx, ry);
+
+      ctx.textAlign = 'right';
+      ctx.font = '800 13.5px Segoe UI, sans-serif';
+      ctx.fillStyle = col;
+      ctx.fillText(valText, rx + rw, ry);
+
+      // Thin meter bar beneath label
+      const p = Math.max(0.03, Math.min(1, num / maxVal));
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.fillRect(rx, ry + 6, rw, 4);
+      ctx.fillStyle = col;
+      ctx.fillRect(rx, ry + 6, rw * p, 4);
+    });
+
+    // Footer strip
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.beginPath();
+    ctx.roundRect(x + 10, y + h - 58, w - 20, 48, [0, 0, 11, 11]);
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.font = '600 11.5px Segoe UI, sans-serif';
+    ctx.fillStyle = 'rgba(210, 215, 235, 0.78)';
+    ctx.fillText('Mốc hạng:  SS ≥ 135   ·   S ≥ 95   ·   A ≥ 65   ·   B: Thắng   ·   C: Thua', x + w * 0.5, y + h - 38);
+
+    ctx.font = '800 13.5px Segoe UI, sans-serif';
+    ctx.fillStyle = '#ffe5b4';
+    ctx.fillText(
+      canRetry ? '▶ ENTER / SPACE / CLICK: Phục thù Ải này   ·   ESC: Về Menu chính' : '▶ ENTER / SPACE / CLICK: Về Menu chính',
+      x + w * 0.5,
+      y + h - 18
+    );
     ctx.restore();
   }
 

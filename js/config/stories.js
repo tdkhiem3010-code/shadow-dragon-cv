@@ -876,3 +876,139 @@ export function getPreFightBanter(d1, d2) {
     }),
   };
 }
+
+export const ENDING_STORIES = {
+  fire_dragon: buildStory([
+    {
+      bg: 'bg_3',
+      visual: 'NPC_THREAT',
+      npcIds: ['c3_chaos_dragon'],
+      kicker: 'HỒI KẾT 1/2 · SỰ THẬT PHƠI BÀY',
+      title: 'LỬA TỔ TRỞ VỀ NGUỒN CỘI',
+      lines: [
+        'Hắc Long Hỗn Mang đổ gục giữa tiếng sấm lặng dần trên Đỉnh Thánh Điện. Nửa Ngọn Lửa Tổ bị đánh cắp bay trở về lồng ngực Xích Viêm Long, soi sáng rõ dấu ấn của kẻ chủ mưu thực sự.',
+        'Đứng trước bốn vị Long Chủ từng quay lưng, Xích Viêm không nói một lời trách móc — chỉ lặng lẽ đặt mảnh Thánh Ấn Hỏa Nguyên xuống bệ đá giữa trời.',
+      ],
+      accent: '#ff5226',
+    },
+    {
+      bg: 'bg_1',
+      visual: 'ORIGIN_PANEL',
+      kicker: 'HỒI KẾT 2/2 · ĐỆ NHẤT LONG VƯƠNG',
+      title: 'ÁNH SÁNG TỪ TRO TÀN',
+      lines: [
+        'Nham Thạch Long bước tới đặt tay lên vai người học trò năm nào, còn Hàn Sương Long khẽ cúi đầu xin lỗi. Oán hận Đêm Nhật Thực Đỏ tan biến như khói chiều.',
+        'Từ đó, ngọn lửa của Xích Viêm Long không còn là lửa hận thù — mà là ngọn hải đăng canh giữ hòa bình cho toàn cõi Ngũ Giới!',
+      ],
+      accent: '#ffa238',
+    },
+  ], 9.0),
+
+  ice_dragon: buildStory([
+    {
+      bg: 'bg_2',
+      visual: 'NPC_THREAT',
+      npcIds: ['c2_frost_knight'],
+      kicker: 'HỒI KẾT 1/2 · LỜI NGUYỀN TAN VỠ',
+      title: 'TRỞ VỀ TRONG SƯƠNG SỚM',
+      lines: [
+        'Khi Hắc Long gục ngã, mọi xiềng xích Hư Không đồng loạt vỡ tan. Trên Vực Sâu Băng Giá, Hộ Vệ Băng Giá mở mắt tỉnh lại sau cơn ác mộng dài và quỳ xuống trước Hàn Sương Long.',
+        'Dòng sông băng Bắc Cực dần chuyển lại sắc xanh trong vắt, gột sạch mọi vết độc mà Xà Vương Hydra từng gieo rắc.',
+      ],
+      accent: '#45d4ff',
+    },
+    {
+      bg: 'bg_4',
+      visual: 'ORIGIN_PANEL',
+      kicker: 'HỒI KẾT 2/2 · ĐỆ NHẤT LONG VƯƠNG',
+      title: 'BĂNG HÀ BẤT DIỆT',
+      lines: [
+        'Trái tim lạnh giá của Hàn Sương Long cuối cùng cũng mỉm cười khi Xích Viêm và Lôi Đế cùng nâng mảnh Thánh Ấn tái lập cân bằng.',
+        'Dưới bầu trời tuyết trắng thanh khiết, lời thề bảo vệ người thân của ngài trở thành truyền thuyết bất tử của Long Giới!',
+      ],
+      accent: '#8cf0ff',
+    },
+  ], 9.0),
+
+  bolt_dragon: buildStory([
+    {
+      bg: 'bg_5',
+      visual: 'NPC_THREAT',
+      npcIds: ['c3_void_mage'],
+      kicker: 'HỒI KẾT 1/2 · PHONG ẤN KHÉP LẠI',
+      title: 'THIÊN LÔI TRỞ LẠI CỬU THIÊN',
+      lines: [
+        'Mảnh Sét Cổ rời tay Ma Pháp Sư Hư Không, bay thẳng về ấn triện của Lôi Đế Long. Một tia thiên lôi trắng rực khâu liền vết nứt cuối cùng trên bầu trời Thánh Điện.',
+        'Mây đen tan biến, trả lại sự tĩnh lặng nghìn năm cho cả ba vùng đất từng chìm trong bão tố.',
+      ],
+      accent: '#c46bff',
+    },
+    {
+      bg: 'bg_3',
+      visual: 'ORIGIN_PANEL',
+      kicker: 'HỒI KẾT 2/2 · ĐỆ NHẤT LONG VƯƠNG',
+      title: 'LUẬT THÉP VÀ LÒNG TIN',
+      lines: [
+        'Lần đầu tiên sau nhiều thế kỷ, Lôi Đế Long chủ động hạ mình mời Thanh Phong Long quay về Cửu Thiên — không phải làm phó tướng, mà làm bằng hữu ngang hàng.',
+        'Sấm sét giờ không còn để trừng phạt trong giận dữ, mà để che chở cho kỷ nguyên mới của Ngũ Nguyên!',
+      ],
+      accent: '#e2a6ff',
+    },
+  ], 9.0),
+
+  wind_dragon: buildStory([
+    {
+      bg: 'bg_4',
+      visual: 'NPC_THREAT',
+      npcIds: ['c2_griffin'],
+      kicker: 'HỒI KẾT 1/2 · KHÓI ĐỘC TAN BIẾN',
+      title: 'BẦU TRỜI XANH TRỞ LẠI',
+      lines: [
+        'Hắc Long Hỗn Mang tan thành bụi tối, cơn gió xuân đầu tiên sau nhiều thập kỷ ùa về quét sạch lớp khói độc phủ kín Thung Lũng Tro Tàn và rừng nguyên sinh.',
+        'Đôi cánh Điểu Yêu Bão Tố không còn hắc khí — bầu trời cuối cùng cũng thuộc về ánh sáng ban sơ.',
+      ],
+      accent: '#46e696',
+    },
+    {
+      bg: 'bg_2',
+      visual: 'ORIGIN_PANEL',
+      kicker: 'HỒI KẾT 2/2 · ĐỆ NHẤT LONG VƯƠNG',
+      title: 'NGỌN GIÓ TỰ DO',
+      lines: [
+        'Từ chối ngai vàng tối cao trên Thánh Điện, Thanh Phong Long mỉm cười trao lại quyền cai quản cho cả năm bộ tộc cùng đồng lòng giữ gìn.',
+        'Ngài lại sải cánh bay vút vào mây ngàn, mang theo tiếng cười tự do vọng khắp Ngũ Giới!',
+      ],
+      accent: '#8affc4',
+    },
+  ], 9.0),
+
+  earth_dragon: buildStory([
+    {
+      bg: 'bg_1',
+      visual: 'NPC_THREAT',
+      npcIds: ['c1_golem'],
+      kicker: 'HỒI KẾT 1/2 · MẠCH ĐẤT HỒI SINH',
+      title: 'NHỮNG ĐỨA CON ĐÁ THỨC TỈNH',
+      lines: [
+        'Khi Hắc Long và Behemoth đều bị phong ấn dưới tầng đá sâu nhất, hắc khí ăn mòn ngực các Nham Khôi Lỗi lặng lẽ tan biến.',
+        'Từng Khôi Lỗi chậm rãi quỳ xuống quanh Nham Thạch Long, chờ đôi bàn tay ấm áp của người thầy rèn lại mạch sống cho lòng đất.',
+      ],
+      accent: '#ffb845',
+    },
+    {
+      bg: 'bg_3',
+      visual: 'ORIGIN_PANEL',
+      kicker: 'HỒI KẾT 2/2 · ĐỆ NHẤT LONG VƯƠNG',
+      title: 'BẤT ĐỘNG SƠN VĨNH HẰNG',
+      lines: [
+        'Dưới bóng dáng vững chãi của Thánh Điện mới xây lại, cả năm Chiến Long cùng khắc lời thề hòa hợp lên cột đá trung tâm.',
+        'Nham Thạch Long khẽ nhắm mắt trở về giấc ngủ thanh thản — biết rằng mặt đất này đã thật sự an bình.',
+      ],
+      accent: '#ffd480',
+    },
+  ], 9.0),
+};
+
+export function getEndingStory(dragon) {
+  return ENDING_STORIES[dragon.id] || ENDING_STORIES.fire_dragon;
+}
