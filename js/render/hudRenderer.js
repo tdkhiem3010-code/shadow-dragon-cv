@@ -1,6 +1,31 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, MANA, ELEMENTS } from '../config/constants.js';
 import { DRAGONS, DRAGON_SPRITES, DRAGON_ATTACK_SPRITES, DRAGON_CAST_SPRITES, VFX_SPRITES, MENU_NPC_SPRITES, isSpriteReady } from '../config/dragons.js';
 import { getElementColor } from '../combat/elements.js';
+import { NPC_SPRITES } from '../config/npcs.js';
+
+function getNpcSprite(id) {
+  return isSpriteReady(NPC_SPRITES[id]) ? NPC_SPRITES[id] : MENU_NPC_SPRITES[id];
+}
+
+// Visually verified head/face crop boxes [x, y, w, h] — rendered with Math.min contain-fit inside the circle
+const FACE_CROPS = {
+  // 5 Hero Dragons
+  fire_dragon: [0.54, 0.05, 0.36, 0.42],
+  ice_dragon: [0.58, 0.03, 0.40, 0.44],
+  bolt_dragon: [0.50, 0.03, 0.42, 0.44],
+  wind_dragon: [0.58, 0.01, 0.36, 0.40],
+  earth_dragon: [0.54, 0.04, 0.38, 0.44],
+  // 9 Campaign NPCs
+  c1_hellhound: [0.56, 0.14, 0.30, 0.52],
+  c1_golem: [0.44, 0.02, 0.36, 0.38],
+  c1_cerberus: [0.45, 0.04, 0.42, 0.48],
+  c2_griffin: [0.54, 0.16, 0.34, 0.44],
+  c2_frost_knight: [0.34, 0.05, 0.30, 0.38],
+  c2_hydra: [0.42, 0.01, 0.46, 0.46],
+  c3_void_mage: [0.32, 0.03, 0.36, 0.38],
+  c3_behemoth: [0.40, 0.03, 0.34, 0.40],
+  c3_chaos_dragon: [0.46, 0.02, 0.40, 0.42],
+};
 
 const STORY_BG_IMAGES = {};
 ['bg_1', 'bg_2', 'bg_3', 'bg_4', 'bg_5'].forEach((k) => {
@@ -8,6 +33,9 @@ const STORY_BG_IMAGES = {};
   img.src = `assets/arenas/${k}.jpg`;
   STORY_BG_IMAGES[k] = img;
 });
+
+const CLAW_SLASH_IMG = new Image();
+CLAW_SLASH_IMG.src = 'assets/ui/claw_slash.png';
 
 function drawCoverImage(ctx, img, x, y, w, h, zoom = 1.04) {
   if (!img || !img.complete || img.naturalWidth === 0) return;
@@ -415,7 +443,7 @@ export class HudRenderer {
         ctx.fillRect(438, pTop, 800, pBot - pTop);
         const slotW = 720 / ids.length;
         ids.forEach((nid, i) => {
-          const spr = MENU_NPC_SPRITES[nid];
+          const spr = getNpcSprite(nid);
           if (!isSpriteReady(spr)) return;
           const cx = 480 + slotW * (i + 0.5);
           const h = ids.length === 1 ? 310 : 250;
@@ -440,7 +468,7 @@ export class HudRenderer {
         const bossIds = (ch.npcIds && ch.npcIds.length > 0) ? ch.npcIds : ['c1_cerberus', 'c2_hydra', 'c3_chaos_dragon'];
         const bossCols = ['#ff5522', '#45d4ff', '#c46bff'];
         bossIds.forEach((bid, i) => {
-          const img = MENU_NPC_SPRITES[bid];
+          const img = getNpcSprite(bid);
           if (!isSpriteReady(img)) return;
           const bx = bossIds.length === 1 ? 890 : (675 + i * 215);
           const h = i === bossIds.length - 1 ? 260 : 210;
@@ -1019,6 +1047,9 @@ export class HudRenderer {
     this._drawSkillBar(ctx, p1, 24, CANVAS_HEIGHT - 94, nowSec);
     this._drawSkillBar(ctx, p2, p2.dragon.isNpc ? 690 : 540, CANVAS_HEIGHT - 94, nowSec);
 
+    // Arcade Combo Counter & Hit Callout Badge
+    this._drawComboHud(ctx, matchState.combo, matchState.callout, p1, p2);
+
     // Center Banner
     if (matchState.bannerText) {
       ctx.save();
@@ -1037,6 +1068,63 @@ export class HudRenderer {
         ctx.fillStyle = '#ffffff';
         ctx.fillText(matchState.subBannerText, CANVAS_WIDTH * 0.5, CANVAS_HEIGHT * 0.49);
       }
+      ctx.restore();
+    }
+  }
+
+  _drawComboHud(ctx, combo, callout, p1, p2) {
+    if (combo) {
+      [
+        { c: combo.p1, x: 108, align: 'left', col: p1.dragon.eyeColor || '#ffe066' },
+        { c: combo.p2, x: CANVAS_WIDTH - 108, align: 'right', col: p2.dragon.eyeColor || '#ff6a42' },
+      ].forEach(({ c, x, align, col }) => {
+        if (!c || c.count < 2 || c.timer <= 0) return;
+        const fade = Math.min(1, c.timer / 0.45);
+        const sc = 1 + c.pop * 0.28;
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.translate(x, 118);
+        ctx.scale(sc, sc);
+        ctx.textAlign = align;
+        ctx.font = 'italic 900 36px Segoe UI, sans-serif';
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#08030e';
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 14;
+        const label = `${c.count} HIT COMBO!`;
+        ctx.strokeText(label, 0, 0);
+        ctx.fillStyle = c.count >= 5 ? '#ffe066' : '#ffffff';
+        ctx.fillText(label, 0, 0);
+        ctx.shadowBlur = 0;
+
+        ctx.font = '800 13px Segoe UI, sans-serif';
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#08030e';
+        ctx.lineWidth = 3;
+        ctx.strokeText(`${Math.round(c.dmg)} DMG`, 0, 19);
+        ctx.fillText(`${Math.round(c.dmg)} DMG`, 0, 19);
+        ctx.restore();
+      });
+    }
+
+    if (callout && callout.timer > 0) {
+      const p = 1 - callout.timer / callout.maxTimer;
+      const pop = p < 0.16 ? 0.65 + (p / 0.16) * 0.45 : 1.0;
+      const fade = p > 0.72 ? Math.max(0, (1 - p) / 0.28) : 1;
+      const cx = callout.side === 'left' ? 230 : (callout.side === 'right' ? CANVAS_WIDTH - 230 : CANVAS_WIDTH * 0.5);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(cx, 162 - p * 18);
+      ctx.scale(pop, pop);
+      ctx.textAlign = 'center';
+      ctx.font = 'italic 900 24px Segoe UI, sans-serif';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#06020b';
+      ctx.shadowColor = callout.color;
+      ctx.shadowBlur = 16;
+      ctx.strokeText(callout.text, 0, 0);
+      ctx.fillStyle = callout.color;
+      ctx.fillText(callout.text, 0, 0);
       ctx.restore();
     }
   }
@@ -1319,75 +1407,184 @@ export class HudRenderer {
   }
 
   _drawPlayerTopHud(ctx, f, x, alignRight, wins, matchState = null) {
-    const w = 430;
-    const hpRatio = Math.max(0, f.hp / f.maxHp);
-    const whiteRatio = Math.max(0, f.whiteHp / f.maxHp);
-    const manaRatio = Math.max(0, f.mana / MANA.MAX);
+    const totalW = 434;
+    const avR = 32;
+    const avCx = alignRight ? x + totalW - avR : x + avR;
+    const avCy = 40;
+    const barGap = 10;
+    const w = totalW - avR * 2 - barGap;
+    const bx = alignRight ? x : x + avR * 2 + barGap;
+    const skew = alignRight ? -10 : 10;
+
+    const hpRatio = Math.max(0, Math.min(1, f.hp / f.maxHp));
+    const whiteRatio = Math.max(0, Math.min(1, f.whiteHp / f.maxHp));
+    const manaRatio = Math.max(0, Math.min(1, f.mana / MANA.MAX));
+    const elColor = f.dragon.eyeColor || '#ffd878';
+
+    const makeSlant = (rx, ry, rw, rh, sk) => {
+      const p = new Path2D();
+      p.moveTo(rx + Math.max(0, sk), ry);
+      p.lineTo(rx + rw + Math.max(0, sk), ry);
+      p.lineTo(rx + rw - Math.min(0, sk), ry + rh);
+      p.lineTo(rx - Math.min(0, sk), ry + rh);
+      p.closePath();
+      return p;
+    };
 
     ctx.save();
-    ctx.font = '800 14px Segoe UI, sans-serif';
-    ctx.fillStyle = f.dragon.isBoss ? '#ffe066' : '#ffe8cc';
+
+    // Nameplate & Win Dots / Stage Counter
+    ctx.font = '800 13.5px Segoe UI, sans-serif';
+    ctx.fillStyle = f.dragon.isBoss ? '#ffe066' : '#fff0dc';
     ctx.textAlign = alignRight ? 'right' : 'left';
-    ctx.fillText(`${f.playerId}: ${f.dragon.name}`, alignRight ? x + w : x, 20);
+    ctx.shadowColor = 'rgba(0,0,0,0.85)';
+    ctx.shadowBlur = 4;
+    ctx.fillText(`${f.playerId}: ${f.dragon.name}`, alignRight ? bx + w - 4 : bx + 8, 20);
+    ctx.shadowBlur = 0;
 
     if (matchState && matchState.isCampaign) {
-      // Campaign progress badge (9 stages) instead of BO3 dots
       ctx.font = '800 11px Segoe UI, sans-serif';
       ctx.textAlign = alignRight ? 'left' : 'right';
       ctx.fillStyle = alignRight
-        ? (f.dragon.isBoss ? '#ff6a3d' : 'rgba(255, 220, 165, 0.82)')
+        ? (f.dragon.isBoss ? '#ff7448' : 'rgba(255, 224, 175, 0.90)')
         : '#7df5aa';
       const tag = alignRight
-        ? `${Math.ceil(Math.max(0, f.hp))}/${f.maxHp} HP`
+        ? `${Math.ceil(Math.max(0, f.hp))}/${f.maxHp}`
         : `ẢI ${(matchState.campaignStageNumber || 1)}/9`;
-      ctx.fillText(tag, alignRight ? x + 4 : x + w - 4, 20);
+      ctx.fillText(tag, alignRight ? bx + 4 : bx + w - 4, 20);
     } else {
       for (let i = 0; i < 2; i++) {
-        const dx = alignRight ? x + i * 18 + 8 : x + w - i * 18 - 8;
+        const dx = alignRight ? bx + i * 18 + 8 : bx + w - i * 18 - 8;
         ctx.beginPath();
         ctx.arc(dx, 15, 5.5, 0, Math.PI * 2);
-        ctx.fillStyle = i < wins ? '#ffd855' : 'rgba(255,255,255,0.2)';
+        ctx.fillStyle = i < wins ? '#ffd855' : 'rgba(255,255,255,0.18)';
         ctx.fill();
         ctx.strokeStyle = '#ffd855';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       }
     }
 
-    ctx.fillStyle = 'rgba(10, 4, 12, 0.85)';
-    ctx.fillRect(x, 26, w, 22);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(alignRight ? x + w * (1 - whiteRatio) : x, 26, w * whiteRatio, 22);
-    ctx.fillStyle = f.dragon.eyeColor;
-    ctx.fillRect(alignRight ? x + w * (1 - hpRatio) : x, 26, w * hpRatio, 22);
+    // Slanted HP Bar with dark frame, white damage trail, elemental gradient & glass sheen
+    const hpY = 26;
+    const hpH = 22;
+    const hpPath = makeSlant(bx, hpY, w, hpH, skew);
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 5, 16, 0.90)';
+    ctx.fill(hpPath);
+    ctx.clip(hpPath);
 
-    // Hàn Sương Long passive: Ice Armor Shield indicator on HP bar!
+    // White trailing damage bar
+    if (whiteRatio > 0) {
+      ctx.fillStyle = 'rgba(255, 245, 230, 0.90)';
+      const ww = (w + Math.abs(skew)) * whiteRatio;
+      ctx.fillRect(alignRight ? bx + w - ww + Math.abs(skew) * 0.5 : bx, hpY, ww, hpH);
+    }
+
+    // Rich HP gradient fill
+    if (hpRatio > 0) {
+      const hpG = ctx.createLinearGradient(bx, hpY, bx + w, hpY);
+      if (f.dragon.isBoss) {
+        hpG.addColorStop(0, '#ff2a55');
+        hpG.addColorStop(0.5, elColor);
+        hpG.addColorStop(1, '#ffcf5c');
+      } else if (alignRight) {
+        hpG.addColorStop(0, '#ffefaa');
+        hpG.addColorStop(1, elColor);
+      } else {
+        hpG.addColorStop(0, elColor);
+        hpG.addColorStop(1, '#ffefaa');
+      }
+      ctx.fillStyle = hpG;
+      const hw = (w + Math.abs(skew)) * hpRatio;
+      ctx.fillRect(alignRight ? bx + w - hw + Math.abs(skew) * 0.5 : bx, hpY, hw, hpH);
+    }
+
+    // Hàn Sương Long passive: Ice Armor Shield overlay
     if (f.iceShieldHp > 0) {
       const shieldRatio = Math.min(0.35, f.iceShieldHp / f.maxHp);
-      ctx.fillStyle = 'rgba(140, 244, 255, 0.85)';
-      ctx.fillRect(alignRight ? x + w * (1 - hpRatio) : x + w * Math.max(0, hpRatio - shieldRatio), 26, w * shieldRatio, 22);
+      ctx.fillStyle = 'rgba(155, 246, 255, 0.85)';
+      const sw = w * shieldRatio;
+      ctx.fillRect(alignRight ? bx + w * (1 - hpRatio) : bx + Math.max(0, w * hpRatio - sw), hpY, sw, hpH);
     }
 
-    ctx.strokeStyle = 'rgba(255, 210, 150, 0.6)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, 26, w, 22);
+    // Glossy top highlight sheen
+    const sheen = ctx.createLinearGradient(0, hpY, 0, hpY + hpH);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+    sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)');
+    sheen.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(bx - 12, hpY, w + 24, hpH);
 
-    const mw = w * 0.78;
-    const mx = alignRight ? x + (w - mw) : x;
-    ctx.fillStyle = 'rgba(10, 4, 12, 0.82)';
-    ctx.fillRect(mx, 52, mw, 11);
-    ctx.fillStyle = '#38b6ff';
-    ctx.fillRect(alignRight ? mx + mw * (1 - manaRatio) : mx, 52, mw * manaRatio, 11);
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
-    ctx.lineWidth = 1.5;
-    for (let s = 1; s < 4; s++) {
+    // Subtle 25% HP notch ticks
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.lineWidth = 1.2;
+    for (let t = 1; t < 4; t++) {
+      const tx = bx + (w * t) / 4;
       ctx.beginPath();
-      ctx.moveTo(mx + (mw * s) / 4, 52);
-      ctx.lineTo(mx + (mw * s) / 4, 63);
+      ctx.moveTo(tx + Math.max(0, skew) * 0.5, hpY);
+      ctx.lineTo(tx - Math.min(0, skew) * 0.5, hpY + hpH);
       ctx.stroke();
     }
+    ctx.restore();
 
-    // Active Pure-Element Status Badge
+    // Glowing HP Frame Outline
+    ctx.strokeStyle = hpRatio <= 0.25 ? '#ff4d4d' : 'rgba(255, 224, 150, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.stroke(hpPath);
+
+    // Numeric HP inside bar for Player
+    if (!(matchState && matchState.isCampaign && alignRight)) {
+      ctx.font = '800 10.5px Segoe UI, sans-serif';
+      ctx.fillStyle = '#09040d';
+      ctx.textAlign = alignRight ? 'left' : 'right';
+      const hpTxt = `${Math.ceil(Math.max(0, f.hp))}/${f.maxHp}`;
+      ctx.fillText(hpTxt, alignRight ? bx + 12 : bx + w - 8, hpY + 15);
+    }
+
+    // Slanted Glowing Mana Bar
+    const mw = w * 0.80;
+    const mx = alignRight ? bx + (w - mw) : bx;
+    const my = 52;
+    const mh = 11;
+    const manaPath = makeSlant(mx, my, mw, mh, skew * 0.6);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 12, 24, 0.90)';
+    ctx.fill(manaPath);
+    ctx.clip(manaPath);
+    if (manaRatio > 0) {
+      const mg = ctx.createLinearGradient(mx, my, mx + mw, my);
+      mg.addColorStop(0, '#1d6bff');
+      mg.addColorStop(0.55, '#38c8ff');
+      mg.addColorStop(1, '#a8f8ff');
+      ctx.fillStyle = mg;
+      const mfw = (mw + 8) * manaRatio;
+      ctx.fillRect(alignRight ? mx + mw - mfw + 4 : mx, my, mfw, mh);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.fillRect(mx - 6, my, mw + 12, 4);
+    }
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.lineWidth = 1.2;
+    for (let s = 1; s < 4; s++) {
+      const sx = mx + (mw * s) / 4;
+      ctx.beginPath();
+      ctx.moveTo(sx, my);
+      ctx.lineTo(sx, my + mh);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(130, 225, 255, 0.72)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke(manaPath);
+
+    // Numeric MP next to mana bar when space is free
+    const mpText = `${Math.floor(f.mana)}`;
+    ctx.font = '800 10px Segoe UI, sans-serif';
+    ctx.fillStyle = '#9ceeff';
+    ctx.textAlign = alignRight ? 'right' : 'left';
+
+    // Active Pure-Element Status Badge (or MP readout if no status)
     let statusLabel = null;
     let statusCol = '#ffffff';
     if (f.freezeTimer > 0) { statusLabel = 'ĐÓNG BĂNG'; statusCol = '#8cf6ff'; }
@@ -1401,17 +1598,266 @@ export class HudRenderer {
     else if (f.slowTimer > 0) { statusLabel = 'LÀM CHẬM'; statusCol = '#5ee6ff'; }
 
     if (statusLabel) {
-      const bx = alignRight ? mx - 76 : mx + mw + 8;
+      const sbx = alignRight ? mx - 74 : mx + mw + 8;
       ctx.fillStyle = statusCol;
       ctx.beginPath();
-      ctx.roundRect(bx, 50, 68, 16, 4);
+      ctx.roundRect(sbx, 50, 68, 15, 4);
       ctx.fill();
       ctx.fillStyle = '#08030a';
       ctx.font = '900 9.5px Segoe UI, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(statusLabel, bx + 34, 62);
+      ctx.fillText(statusLabel, sbx + 34, 61);
+    } else {
+      ctx.fillText(`${mpText} MP`, alignRight ? mx - 8 : mx + mw + 8, 61);
     }
 
+    // Circular Avatar Portrait Medallion with glowing double ring!
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avCx, avCy, avR, 0, Math.PI * 2);
+    ctx.fillStyle = '#0d0718';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    const avBg = ctx.createRadialGradient(avCx, avCy, 4, avCx, avCy, avR);
+    avBg.addColorStop(0, elColor);
+    avBg.addColorStop(1, '#090410');
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = avBg;
+    ctx.fillRect(avCx - avR, avCy - avR, avR * 2, avR * 2);
+    ctx.globalAlpha = 1;
+
+    const spr = f.dragon.isNpc
+      ? getNpcSprite(f.dragon.id)
+      : (isSpriteReady(DRAGON_SPRITES[f.dragon.id]) ? DRAGON_SPRITES[f.dragon.id] : DRAGON_CAST_SPRITES[f.dragon.id]);
+    if (isSpriteReady(spr)) {
+      const [rx, ry, rw, rh] = FACE_CROPS[f.dragon.id] || [0.35, 0.05, 0.40, 0.40];
+      const sx = spr.naturalWidth * rx;
+      const sy = spr.naturalHeight * ry;
+      const sw = Math.min(spr.naturalWidth - sx, spr.naturalWidth * rw);
+      const sh = Math.min(spr.naturalHeight - sy, spr.naturalHeight * rh);
+      // Contain-fit so the full head, horns & jaw fit cleanly inside the circular avatar
+      const sc = Math.min((avR * 2.04) / sw, (avR * 2.04) / sh);
+      const dw = sw * sc;
+      const dh = sh * sc;
+      ctx.save();
+      ctx.translate(avCx, avCy);
+      if (alignRight) ctx.scale(-1, 1);
+      ctx.drawImage(spr, sx, sy, sw, sh, -dw * 0.5, -dh * 0.5, dw, dh);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = f.dragon.isBoss ? '#ff5c45' : elColor;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = f.dragon.isBoss ? '#ff5c45' : elColor;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(avCx, avCy, avR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(avCx, avCy, avR - 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  renderStageLadder(ctx, npcs, defeatedIdx, nextIdx, heroDragon, timer, duration, nowSec) {
+    const chTitles = [
+      { label: 'CHƯƠNG I · THUNG LŨNG TRO TÀN', col: '#ff7a45' },
+      { label: 'CHƯƠNG II · VỰC SÂU BĂNG GIÁ', col: '#45d4ff' },
+      { label: 'CHƯƠNG III · ĐỈNH THÁNH ĐIỆN', col: '#d075ff' },
+    ];
+    const fromCh = Math.floor(Math.max(0, defeatedIdx) / 3);
+    const toCh = Math.floor(Math.min(npcs.length - 1, nextIdx) / 3);
+    const isChapterShift = toCh !== fromCh;
+    const nextNpc = npcs[nextIdx];
+
+    // Smooth right-to-left page slide when entering a new chapter (1.0s -> 2.1s)
+    let slide = 0;
+    if (isChapterShift) {
+      const rawSlide = Math.max(0, Math.min(1, (timer - 1.0) / 1.1));
+      slide = rawSlide < 0.5
+        ? 4 * rawSlide * rawSlide * rawSlide
+        : 1 - Math.pow(-2 * rawSlide + 2, 3) / 2;
+    }
+
+    ctx.save();
+    const bg = ctx.createRadialGradient(CANVAS_WIDTH * 0.5, 320, 60, CANVAS_WIDTH * 0.5, 360, 780);
+    bg.addColorStop(0, 'rgba(28, 12, 46, 0.95)');
+    bg.addColorStop(1, 'rgba(6, 3, 12, 0.99)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    // Header
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe088';
+    ctx.shadowColor = 'rgba(255, 160, 50, 0.5)';
+    ctx.shadowBlur = 16;
+    ctx.font = '900 28px Segoe UI, sans-serif';
+    ctx.fillText(
+      isChapterShift ? `CHƯƠNG ${fromCh + 1} HOÀN THÀNH  →  CHƯƠNG ${toCh + 1}` : `CHƯƠNG ${toCh + 1} · ẢNH ĐỐI THỦ`,
+      CANVAS_WIDTH * 0.5,
+      82
+    );
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = 'rgba(220, 232, 255, 0.86)';
+    ctx.font = '700 14.5px Segoe UI, sans-serif';
+    ctx.fillText(
+      `Đã hạ gục ${defeatedIdx + 1}/${npcs.length}  ·  Mục tiêu kế tiếp: ${nextNpc ? nextNpc.name.toUpperCase() : ''}`,
+      CANVAS_WIDTH * 0.5,
+      110
+    );
+
+    // Helper: draw one 3-monster chapter page at horizontal offset `offsetX`
+    const drawChapterPage = (chIdx, offsetX) => {
+      const info = chTitles[chIdx] || chTitles[0];
+      const cardW = 248;
+      const cardH = 260;
+      const gap = 36;
+      const totalW = cardW * 3 + gap * 2;
+      const startX = (CANVAS_WIDTH - totalW) * 0.5 + offsetX;
+      const rowY = 176;
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = info.col;
+      ctx.font = '900 15px Segoe UI, sans-serif';
+      ctx.fillText(info.label, startX + totalW * 0.5, rowY - 18);
+
+      ctx.strokeStyle = info.col;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(startX, rowY - 8);
+      ctx.lineTo(startX + totalW, rowY - 8);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      for (let s = 0; s < 3; s++) {
+        const idx = chIdx * 3 + s;
+        const npc = npcs[idx];
+        if (!npc) continue;
+        const cx = startX + s * (cardW + gap);
+        const cy = rowY + 8;
+        const isDead = idx <= defeatedIdx;
+        const justKilled = idx === defeatedIdx;
+        const isNext = idx === nextIdx;
+
+        ctx.save();
+        if (isNext) {
+          const pulse = 0.8 + Math.sin(nowSec * 7) * 0.2;
+          ctx.shadowColor = '#ffe066';
+          ctx.shadowBlur = 26 * pulse;
+        }
+        ctx.fillStyle = isNext ? 'rgba(44, 26, 14, 0.96)' : (isDead ? 'rgba(14, 8, 16, 0.90)' : 'rgba(18, 12, 32, 0.94)');
+        ctx.strokeStyle = isNext ? '#ffe066' : (isDead ? '#ff3c3c' : 'rgba(255,255,255,0.24)');
+        ctx.lineWidth = isNext ? 3.5 : (isDead ? 2.2 : 1.6);
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, cardW, cardH, 16);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // NPC full portrait centered cleanly inside the card
+        const spr = getNpcSprite(npc.id);
+        if (isSpriteReady(spr)) {
+          ctx.save();
+          if (isDead) ctx.globalAlpha = 0.34;
+          const sc = Math.min((cardW - 24) / spr.naturalWidth, 178 / spr.naturalHeight);
+          const dw = spr.naturalWidth * sc;
+          const dh = spr.naturalHeight * sc;
+          ctx.drawImage(spr, cx + (cardW - dw) * 0.5, cy + 28 + (178 - dh) * 0.5, dw, dh);
+          ctx.restore();
+        }
+
+        // Boss crown tag
+        if (npc.isBoss) {
+          ctx.fillStyle = isDead ? '#aa4444' : '#ff9c38';
+          ctx.font = '900 11.5px Segoe UI, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('★ BOSS CHƯƠNG ★', cx + cardW * 0.5, cy + 22);
+        } else {
+          ctx.fillStyle = 'rgba(210, 220, 240, 0.65)';
+          ctx.font = '800 11px Segoe UI, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`ẢI ${idx + 1}`, cx + cardW * 0.5, cy + 22);
+        }
+
+        // Nameplate
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isDead ? 'rgba(255,180,180,0.65)' : (isNext ? '#ffe680' : '#f2f4ff');
+        ctx.font = '900 15px Segoe UI, sans-serif';
+        ctx.fillText(npc.name.toUpperCase(), cx + cardW * 0.5, cy + cardH - 20);
+
+        // Bloody 3-Claw Slash Mark (using user-supplied PNG asset) stamped across defeated NPCs!
+        if (isDead && isSpriteReady(CLAW_SLASH_IMG)) {
+          const reveal = justKilled ? Math.max(0, Math.min(1, timer / 0.36)) : 1;
+          const slam = justKilled ? (1.28 - reveal * 0.28) : 1;
+          const markW = 196;
+          const markH = markW * (CLAW_SLASH_IMG.naturalHeight / CLAW_SLASH_IMG.naturalWidth);
+          ctx.save();
+          ctx.translate(cx + cardW * 0.5, cy + cardH * 0.48);
+          ctx.scale(slam, slam);
+          ctx.beginPath();
+          // Reveal top-to-bottom so the claws slash downward from top-right to bottom-left
+          ctx.rect(-markW * 0.55, -markH * 0.55, markW * 1.1, markH * 1.1 * reveal);
+          ctx.clip();
+          ctx.shadowColor = 'rgba(180, 0, 15, 0.85)';
+          ctx.shadowBlur = 12;
+          ctx.drawImage(CLAW_SLASH_IMG, -markW * 0.5, -markH * 0.5, markW, markH);
+          ctx.restore();
+        }
+
+        // "TIẾP THEO ▶" badge beneath next target
+        if (isNext) {
+          ctx.fillStyle = '#ffe066';
+          ctx.beginPath();
+          ctx.roundRect(cx + 42, cy + cardH + 14, cardW - 84, 30, 15);
+          ctx.fill();
+          ctx.fillStyle = '#120804';
+          ctx.font = '900 12.5px Segoe UI, sans-serif';
+          ctx.fillText('TIẾP THEO ▶', cx + cardW * 0.5, cy + cardH + 34);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+
+    // Clip sliding stage cleanly inside canvas
+    ctx.save();
+    if (isChapterShift) {
+      drawChapterPage(fromCh, -slide * CANVAS_WIDTH);
+      drawChapterPage(toCh, (1 - slide) * CANVAS_WIDTH);
+    } else {
+      drawChapterPage(toCh, 0);
+    }
+    ctx.restore();
+
+    // Bottom Auto-advance bar & prompt
+    const barW = 480;
+    const barX = (CANVAS_WIDTH - barW) * 0.5;
+    const barY = 588;
+    const p = Math.max(0, Math.min(1, timer / Math.max(0.1, duration)));
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, 6, 3);
+    ctx.fill();
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW * p, 6, 3);
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe5b4';
+    ctx.font = '800 13px Segoe UI, sans-serif';
+    ctx.fillText('Tự động vào ải tiếp theo...  (SPACE / ENTER / CLICK: Vào ngay)', CANVAS_WIDTH * 0.5, 622);
     ctx.restore();
   }
 

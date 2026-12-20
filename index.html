@@ -6,21 +6,24 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <title>SHADOW DRAGON: NGŨ NGUYÊN CHIẾN</title>
-  <link rel="stylesheet" href="css/style.css?v=v8_new_vfx" />
+  <link rel="stylesheet" href="css/style.css?v=v32_clean_topbar" />
 </head>
 <body>
   <div id="game-wrapper">
-    <div id="canvas-container">
-      <canvas id="game-canvas" width="1280" height="720"></canvas>
-
-      <!-- Top-right status, camera & video recorder controls -->
-      <div id="status-bar">
+    <!-- Clean top toolbar above canvas so it NEVER overlaps P2/NPC HP bar -->
+    <div id="status-bar">
+      <span class="bar-title">🐉 SHADOW DRAGON: NGŨ NGUYÊN CHIẾN</span>
+      <div class="bar-actions">
         <button id="btn-audio" class="btn-audio" title="Bật/Tắt Âm thanh & Nhạc nền [M]">🔊 Âm thanh</button>
         <button id="btn-rec" class="btn-rec" title="Quay video màn hình camera thao tác 2 người">🔴 Quay Video</button>
         <button id="btn-cam" class="btn-cam" title="Bật/Thử lại Webcam CV">📷 Webcam CV</button>
         <span id="fps-badge">60 FPS</span>
         <span id="mode-badge" class="badge-kbd">KEYBOARD DEBUG [K]</span>
       </div>
+    </div>
+
+    <div id="canvas-container">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
 
       <!-- Live Camera Monitor (Visible by default, toggle with 'V') -->
       <div id="pip-container">
@@ -47,6 +50,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=v26_easier_npc"></script>
+  <script type="module" src="js/main.js?v=v32_topbar_combo"></script>
 </body>
 </html>

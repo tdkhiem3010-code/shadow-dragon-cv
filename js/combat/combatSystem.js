@@ -806,6 +806,7 @@ export class CombatSystem {
         defender.isGuarding = false;
         defender.applyStun(0.45);
         this.vfx.addFloatingText(defender.x, defender.y - 175, 'PHÁ GIÁP!', '#ff6644', 19);
+        if (this.onEvent) this.onEvent('GUARD_BREAK', null, { attacker, defender });
         // Guard break still lets reduced break damage through below (80%)
         hit.dmg = Math.round(hit.dmg * 0.80);
       } else {

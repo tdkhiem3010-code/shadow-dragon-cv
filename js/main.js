@@ -58,6 +58,9 @@ let campaignStageIdx = 0;      // 0..8 across 3 Chapters × 3 Monsters
 let campaignDefeated = false;  // true when P1 lost current Campaign stage (Enter = Retry stage)
 let pendingChapterIntro = false;
 let pendingEndingIntro = false;
+let stageLadderTimer = 0;
+let ladderDefeatedIdx = 0;
+const STAGE_LADDER_DUR = 3.8;
 let handTracker = null;
 
 const RECORD_KEY = 'shadow_dragon_records_v1';
@@ -240,6 +243,17 @@ const selectState = {
   p2MoveCd: 0,
 };
 
+function createComboState() {
+  return {
+    p1: { count: 0, dmg: 0, timer: 0, pop: 0 },
+    p2: { count: 0, dmg: 0, timer: 0, pop: 0 },
+  };
+}
+
+function triggerArcadeCallout(text, color, side = 'center') {
+  matchState.callout = { text, color, side, timer: 0.95, maxTimer: 0.95 };
+}
+
 const matchState = {
   roundNumber: 1,
   p1Wins: 0,
@@ -250,6 +264,8 @@ const matchState = {
   bannerColor: '#ffdd88',
   isCampaign: false,
   stageLabel: '',
+  combo: createComboState(),
+  callout: null,
   campaignStageNumber: 1,
   lastBoutP1Won: true,
 };
@@ -275,6 +291,8 @@ function startCampaignStage() {
   matchState.stageLabel = `CH.${npc.chapter} · ẢI ${npc.stage}/3`;
   matchState.roundNumber = campaignStageIdx + 1;
   matchState.roundTimer = 90;
+  matchState.combo = createComboState();
+  matchState.callout = null;
   pendingRoundIntro = {
     duration: npc.isBoss ? 2.1 : 1.7,
     bannerText: npc.isBoss
@@ -353,6 +371,8 @@ function startRound() {
   combat.reset();
   vfx.reset();
   matchState.roundTimer = 90;
+  matchState.combo = createComboState();
+  matchState.callout = null;
   pendingRoundIntro = {
     duration: 1.6,
     bannerText: `HIỆP ${matchState.roundNumber}`,
@@ -440,7 +460,31 @@ function updateSelect(dt) {
   }
 }
 
+function finishStageLadder() {
+  if (phase !== 'STAGE_LADDER') return;
+  const nextNpc = NPCS[campaignStageIdx];
+  if ((campaignStageIdx === 3 || campaignStageIdx === 6) && CHAPTER_TRANSITION_STORIES[nextNpc.chapter]) {
+    activeStory = CHAPTER_TRANSITION_STORIES[nextNpc.chapter];
+    storyTimer = 0;
+    pendingChapterIntro = true;
+    arena.setChapterTheme(nextNpc.chapter);
+    phase = 'STORY_INTRO';
+    sound.setBgmMood('MENU');
+    sound.playRoar(true);
+  } else {
+    startCampaignStage();
+  }
+}
+
 function updateMatch(dt, rawDt) {
+  if (phase === 'STAGE_LADDER') {
+    stageLadderTimer += rawDt;
+    if (stageLadderTimer >= STAGE_LADDER_DUR) {
+      finishStageLadder();
+    }
+    return;
+  }
+
   if (phase === 'BANTER') {
     banterLineTimer += rawDt;
     const totalLines = (banterData && banterData.lines) ? banterData.lines.length : 0;
@@ -471,6 +515,18 @@ function updateMatch(dt, rawDt) {
   if (phase === 'FIGHT') {
     matchState.roundTimer = Math.max(0, matchState.roundTimer - dt);
     matchStats.fightSec += dt;
+    for (const side of ['p1', 'p2']) {
+      const c = matchState.combo[side];
+      if (c.timer > 0) {
+        c.timer -= rawDt;
+        if (c.timer <= 0) { c.count = 0; c.dmg = 0; }
+      }
+      if (c.pop > 0) c.pop = Math.max(0, c.pop - rawDt * 4.5);
+    }
+    if (matchState.callout) {
+      matchState.callout.timer -= rawDt;
+      if (matchState.callout.timer <= 0) matchState.callout = null;
+    }
     const p2Input = gameMode === 'SINGLE' ? ai.computeInput(p2, p1, dt, combat) : input.p2;
     p1.update(input.p1, p2, dt, elapsedSec, combat);
     p2.update(p2Input, p1, dt, elapsedSec, combat);
@@ -521,19 +577,11 @@ function updateMatch(dt, rawDt) {
             sound.setBgmMood('MENU');
             sound.playRoar(false);
           } else {
+            ladderDefeatedIdx = campaignStageIdx;
             campaignStageIdx++;
-            const nextNpc = NPCS[campaignStageIdx];
-            if ((campaignStageIdx === 3 || campaignStageIdx === 6) && CHAPTER_TRANSITION_STORIES[nextNpc.chapter]) {
-              activeStory = CHAPTER_TRANSITION_STORIES[nextNpc.chapter];
-              storyTimer = 0;
-              pendingChapterIntro = true;
-              arena.setChapterTheme(nextNpc.chapter);
-              phase = 'STORY_INTRO';
-              sound.setBgmMood('MENU');
-              sound.playRoar(true);
-            } else {
-              startCampaignStage();
-            }
+            stageLadderTimer = 0;
+            phase = 'STAGE_LADDER';
+            sound.setBgmMood('MENU');
           }
         } else {
           phase = 'MATCH_END';
@@ -620,6 +668,8 @@ const loop = new GameLoop(
       hud.renderSelectScreen(ctx, selectState, elapsedSec, gameMode, loadRecords());
     } else if (phase === 'STORY_INTRO') {
       hud.renderStoryIntro(ctx, activeStory, storyTimer, elapsedSec, DRAGONS[selectState.p1Idx], DRAGONS[selectState.p2Idx]);
+    } else if (phase === 'STAGE_LADDER') {
+      hud.renderStageLadder(ctx, NPCS, ladderDefeatedIdx, campaignStageIdx, p1.dragon, stageLadderTimer, STAGE_LADDER_DUR, elapsedSec);
     } else if (phase === 'BANTER') {
       hud.renderMatchHud(ctx, p1, p2, matchState, elapsedSec);
       hud.renderBanter(ctx, p1, p2, banterData, banterIdx, banterLineTimer, BANTER_LINE_DUR);
@@ -638,15 +688,36 @@ combat = new CombatSystem(vfx, loop);
 combat.onEvent = (type, payload, meta) => {
   if (type === 'PARRY') {
     sound.playParry();
-    if (meta && meta.defender && meta.defender.playerId === 'P1') matchStats.parries++;
+    const isP1 = meta && meta.defender && meta.defender.playerId === 'P1';
+    if (isP1) matchStats.parries++;
+    triggerArcadeCallout('✦ PERFECT PARRY! ✦', '#8cf6ff', isP1 ? 'left' : 'right');
+  } else if (type === 'GUARD_BREAK') {
+    const isP1 = meta && meta.attacker && meta.attacker.playerId === 'P1';
+    triggerArcadeCallout('💥 PHÁ GIÁP!', '#ff6a42', isP1 ? 'left' : 'right');
   } else if (type === 'GUARD') {
     sound.playGuard();
     if (meta && meta.defender && meta.defender.playerId === 'P1') matchStats.guards++;
   } else if (type === 'HIT_LIGHT' || type === 'HIT_HEAVY') {
     sound.playHit(type === 'HIT_HEAVY');
     if (meta && meta.dmg) {
-      if (meta.attacker && meta.attacker.playerId === 'P1') matchStats.dmgDealt += meta.dmg;
+      const isP1Atk = meta.attacker && meta.attacker.playerId === 'P1';
+      if (isP1Atk) matchStats.dmgDealt += meta.dmg;
       if (meta.defender && meta.defender.playerId === 'P1') matchStats.dmgTaken += meta.dmg;
+
+      const atkKey = isP1Atk ? 'p1' : 'p2';
+      const defKey = isP1Atk ? 'p2' : 'p1';
+      const c = matchState.combo[atkKey];
+      c.count += 1;
+      c.dmg += meta.dmg;
+      c.timer = 2.4;
+      c.pop = 1.0;
+      matchState.combo[defKey].count = 0;
+      matchState.combo[defKey].dmg = 0;
+      matchState.combo[defKey].timer = 0;
+
+      if (meta.dmg >= 85) {
+        triggerArcadeCallout('⚡ CHÍ MẠNG!', '#ffe066', isP1Atk ? 'left' : 'right');
+      }
     }
   } else if (type === 'SKILL') {
     sound.playSkill(payload);
@@ -699,6 +770,10 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'Enter' || e.code === 'Space') advanceStoryPanel();
     return;
   }
+  if (phase === 'STAGE_LADDER' && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) {
+    finishStageLadder();
+    return;
+  }
   if (phase === 'BANTER' && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) {
     enterRoundIntroFromPending();
     return;
@@ -732,6 +807,10 @@ canvas.addEventListener('click', (e) => {
   }
   if (phase === 'STORY_INTRO') {
     advanceStoryPanel();
+    return;
+  }
+  if (phase === 'STAGE_LADDER') {
+    finishStageLadder();
     return;
   }
   if (phase === 'BANTER') {
