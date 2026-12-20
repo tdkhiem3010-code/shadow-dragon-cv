@@ -26,6 +26,17 @@ const pipTitle = document.getElementById('pip-title');
 const pipStatus = document.getElementById('pip-status');
 const videoEl = document.getElementById('webcam-video');
 const pipCanvas = document.getElementById('pip-canvas');
+const introOverlay = document.getElementById('intro-video-overlay');
+const introVideo = document.getElementById('intro-video');
+const introBadge = document.getElementById('intro-video-badge');
+
+const DRAGON_INTRO_VIDEOS = {
+  fire_dragon: 'assets/intros/fire_intro.mp4',
+  ice_dragon: 'assets/intros/ice_intro.mp4',
+  bolt_dragon: 'assets/intros/bolt_intro.mp4',
+  wind_dragon: 'assets/intros/wind_intro.mp4',
+  earth_dragon: 'assets/intros/earth_intro.mp4',
+};
 
 const input = new InputManager();
 const arena = new ArenaRenderer();
@@ -65,10 +76,76 @@ let handTracker = null;
 
 const RECORD_KEY = 'shadow_dragon_records_v1';
 let matchStats = createEmptyStats();
+let matchStatsP2 = createEmptyStats();
 let matchSummary = null;
+let introVideoQueue = [];
+let introVideoOnDone = null;
 
 function createEmptyStats() {
   return { dmgDealt: 0, dmgTaken: 0, parries: 0, guards: 0, ults: 0, fightSec: 0 };
+}
+
+function playIntroVideos(entries, onDone) {
+  const valid = entries.filter((e) => e && e.dragon && DRAGON_INTRO_VIDEOS[e.dragon.id]);
+  if (!introOverlay || !introVideo || valid.length === 0) {
+    if (onDone) onDone();
+    return;
+  }
+  introVideoQueue = valid.slice();
+  introVideoOnDone = onDone;
+  phase = 'INTRO_VIDEO';
+  sound.stopBgm();
+  introOverlay.classList.remove('hidden');
+  _playNextIntroClip();
+}
+
+function _playNextIntroClip() {
+  if (phase !== 'INTRO_VIDEO') return;
+  const next = introVideoQueue.shift();
+  if (!next) {
+    finishIntroVideos();
+    return;
+  }
+  if (introBadge) {
+    introBadge.textContent = `★ ${next.tag} · ${next.dragon.name} ★`;
+    introBadge.style.borderColor = next.dragon.eyeColor || '#ffe066';
+  }
+  introVideo.muted = sound.muted;
+  introVideo.src = DRAGON_INTRO_VIDEOS[next.dragon.id];
+  introVideo.currentTime = 0;
+  const playPromise = introVideo.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch(() => {
+      // Fallback muted if browser blocks unmuted autoplay so video never stalls
+      introVideo.muted = true;
+      introVideo.play().catch(() => _playNextIntroClip());
+    });
+  }
+}
+
+function finishIntroVideos() {
+  introVideoQueue = [];
+  if (introVideo) {
+    introVideo.pause();
+    introVideo.removeAttribute('src');
+    introVideo.load();
+  }
+  if (introOverlay) introOverlay.classList.add('hidden');
+  const cb = introVideoOnDone;
+  introVideoOnDone = null;
+  if (cb) cb();
+}
+
+if (introVideo) {
+  introVideo.addEventListener('ended', () => _playNextIntroClip());
+  introVideo.addEventListener('error', () => {
+    if (phase === 'INTRO_VIDEO') _playNextIntroClip();
+  });
+}
+if (introOverlay) {
+  introOverlay.addEventListener('click', () => {
+    if (phase === 'INTRO_VIDEO') _playNextIntroClip();
+  });
 }
 
 function loadRecords() {
@@ -94,17 +171,17 @@ function computeRank(stats, won) {
   return { rank: 'B', score };
 }
 
-function buildMatchSummary(won, label) {
-  const { rank, score } = computeRank(matchStats, won);
+function buildMatchSummary(won, label, fighter = p1, stats = matchStats) {
+  const { rank, score } = computeRank(stats, won);
   const recs = loadRecords();
-  const dragonKey = p1.dragon.id;
+  const dragonKey = fighter.dragon.id;
   const prev = recs[dragonKey] || { wins: 0, bestRank: 'C', bestScore: 0, bestSec: null };
   if (won) {
     prev.wins = (prev.wins || 0) + 1;
     const order = { SS: 5, S: 4, A: 3, B: 2, C: 1 };
     if (order[rank] > (order[prev.bestRank] || 0)) prev.bestRank = rank;
     if (score > (prev.bestScore || 0)) prev.bestScore = score;
-    if (prev.bestSec === null || matchStats.fightSec < prev.bestSec) prev.bestSec = Math.round(matchStats.fightSec);
+    if (prev.bestSec === null || stats.fightSec < prev.bestSec) prev.bestSec = Math.round(stats.fightSec);
     recs[dragonKey] = prev;
     try { localStorage.setItem(RECORD_KEY, JSON.stringify(recs)); } catch {}
   }
@@ -113,15 +190,15 @@ function buildMatchSummary(won, label) {
     label,
     rank,
     score,
-    heroId: p1.dragon.id,
-    heroName: p1.dragon.name,
-    heroColor: p1.dragon.eyeColor || '#ffd878',
-    dmgDealt: Math.round(matchStats.dmgDealt),
-    dmgTaken: Math.round(matchStats.dmgTaken),
-    parries: matchStats.parries,
-    guards: matchStats.guards,
-    ults: matchStats.ults,
-    fightSec: Math.round(matchStats.fightSec),
+    heroId: fighter.dragon.id,
+    heroName: fighter.dragon.name,
+    heroColor: fighter.dragon.eyeColor || '#ffd878',
+    dmgDealt: Math.round(stats.dmgDealt),
+    dmgTaken: Math.round(stats.dmgTaken),
+    parries: stats.parries,
+    guards: stats.guards,
+    ults: stats.ults,
+    fightSec: Math.round(stats.fightSec),
     bestRank: prev.bestRank || rank,
     bestScore: prev.bestScore || score,
     totalWins: prev.wins || 0,
@@ -343,13 +420,16 @@ function startMatch() {
     campaignStageIdx = 0;
     campaignDefeated = false;
     matchStats = createEmptyStats();
+    matchStatsP2 = createEmptyStats();
     matchSummary = null;
     matchState.p1Wins = 0;
     matchState.p2Wins = 0;
-    startCampaignStage();
+    const heroDragon = DRAGONS[selectState.p1Idx];
+    playIntroVideos([{ tag: 'P1 XUẤT TRẬN', dragon: heroDragon }], () => startCampaignStage());
     return;
   }
   matchStats = createEmptyStats();
+  matchStatsP2 = createEmptyStats();
   matchSummary = null;
   arena.setChapterTheme(1);
   p1.playerId = 'P1';
@@ -361,7 +441,14 @@ function startMatch() {
   matchState.roundNumber = 1;
   matchState.p1Wins = 0;
   matchState.p2Wins = 0;
-  startRound();
+  // 2P Solo: play BOTH dragons' entrance animations back-to-back!
+  playIntroVideos(
+    [
+      { tag: 'P1 XUẤT TRẬN', dragon: p1.dragon },
+      { tag: 'P2 XUẤT TRẬN', dragon: p2.dragon },
+    ],
+    () => startRound()
+  );
 }
 
 function startRound() {
@@ -515,6 +602,7 @@ function updateMatch(dt, rawDt) {
   if (phase === 'FIGHT') {
     matchState.roundTimer = Math.max(0, matchState.roundTimer - dt);
     matchStats.fightSec += dt;
+    matchStatsP2.fightSec += dt;
     for (const side of ['p1', 'p2']) {
       const c = matchState.combo[side];
       if (c.timer > 0) {
@@ -596,10 +684,14 @@ function updateMatch(dt, rawDt) {
 
       if (matchState.p1Wins >= 2 || matchState.p2Wins >= 2) {
         phase = 'MATCH_END';
-        const winner = matchState.p1Wins >= 2 ? `P1 · ${p1.dragon.name}` : `P2 · ${p2.dragon.name}`;
-        matchSummary = buildMatchSummary(matchState.p1Wins >= 2, `${winner} THẮNG`);
-        matchState.bannerText = `${winner} CHIẾN THẮNG!`;
-        matchState.subBannerText = 'Nhấn ENTER, SPACE hoặc CLICK để về Menu';
+        const p1WonMatch = matchState.p1Wins >= 2;
+        const winFighter = p1WonMatch ? p1 : p2;
+        const winStats = p1WonMatch ? matchStats : matchStatsP2;
+        const winTag = p1WonMatch ? `P1 · ${p1.dragon.name}` : `P2 · ${p2.dragon.name}`;
+        // Always celebrate the WINNING dragon in 2P Solo!
+        matchSummary = buildMatchSummary(true, `${winTag} CHIẾN THẮNG`, winFighter, winStats);
+        matchState.bannerText = `${winTag} CHIẾN THẮNG!`;
+        matchState.subBannerText = `${winFighter.dragon.name.toUpperCase()} ĐĂNG QUANG VÕ ĐÀI NGŨ NGUYÊN!`;
         matchState.bannerColor = '#ffe066';
       } else {
         matchState.roundNumber++;
@@ -618,6 +710,8 @@ const loop = new GameLoop(
       updateModeMenu(rawDt);
     } else if (phase === 'SELECT') {
       updateSelect(rawDt);
+    } else if (phase === 'INTRO_VIDEO') {
+      // Native <video> handles cinematic intro playback
     } else if (phase === 'STORY_INTRO') {
       storyTimer += rawDt;
       const totalDur = (activeStory && activeStory.duration) || 10.0;
@@ -674,8 +768,8 @@ const loop = new GameLoop(
       hud.renderMatchHud(ctx, p1, p2, matchState, elapsedSec);
       hud.renderBanter(ctx, p1, p2, banterData, banterIdx, banterLineTimer, BANTER_LINE_DUR);
     } else if (phase === 'MATCH_END' && matchSummary) {
-      hud.renderMatchHud(ctx, p1, p2, matchState, elapsedSec);
-      hud.renderMatchSummary(ctx, matchSummary, gameMode === 'SINGLE' && campaignDefeated);
+      hud.renderMatchHud(ctx, p1, p2, { ...matchState, bannerText: '', subBannerText: '' }, elapsedSec);
+      hud.renderMatchSummary(ctx, matchSummary, gameMode === 'SINGLE' && campaignDefeated, matchState, elapsedSec);
     } else {
       hud.renderMatchHud(ctx, p1, p2, matchState, elapsedSec);
     }
@@ -690,6 +784,7 @@ combat.onEvent = (type, payload, meta) => {
     sound.playParry();
     const isP1 = meta && meta.defender && meta.defender.playerId === 'P1';
     if (isP1) matchStats.parries++;
+    else if (meta && meta.defender && meta.defender.playerId === 'P2') matchStatsP2.parries++;
     triggerArcadeCallout('✦ PERFECT PARRY! ✦', '#8cf6ff', isP1 ? 'left' : 'right');
   } else if (type === 'GUARD_BREAK') {
     const isP1 = meta && meta.attacker && meta.attacker.playerId === 'P1';
@@ -697,12 +792,15 @@ combat.onEvent = (type, payload, meta) => {
   } else if (type === 'GUARD') {
     sound.playGuard();
     if (meta && meta.defender && meta.defender.playerId === 'P1') matchStats.guards++;
+    else if (meta && meta.defender && meta.defender.playerId === 'P2') matchStatsP2.guards++;
   } else if (type === 'HIT_LIGHT' || type === 'HIT_HEAVY') {
     sound.playHit(type === 'HIT_HEAVY');
     if (meta && meta.dmg) {
       const isP1Atk = meta.attacker && meta.attacker.playerId === 'P1';
       if (isP1Atk) matchStats.dmgDealt += meta.dmg;
+      else if (meta.attacker && meta.attacker.playerId === 'P2') matchStatsP2.dmgDealt += meta.dmg;
       if (meta.defender && meta.defender.playerId === 'P1') matchStats.dmgTaken += meta.dmg;
+      else if (meta.defender && meta.defender.playerId === 'P2') matchStatsP2.dmgTaken += meta.dmg;
 
       const atkKey = isP1Atk ? 'p1' : 'p2';
       const defKey = isP1Atk ? 'p2' : 'p1';
@@ -721,13 +819,17 @@ combat.onEvent = (type, payload, meta) => {
     }
   } else if (type === 'SKILL') {
     sound.playSkill(payload);
-    if (meta && meta.isUltimate && meta.actor && meta.actor.playerId === 'P1') matchStats.ults++;
+    if (meta && meta.isUltimate && meta.actor) {
+      if (meta.actor.playerId === 'P1') matchStats.ults++;
+      else if (meta.actor.playerId === 'P2') matchStatsP2.ults++;
+    }
   } else if (type === 'KO') {
     sound.playGong();
   }
 };
 
 function syncAudioBtn() {
+  if (introVideo) introVideo.muted = sound.muted;
   if (!btnAudio) return;
   btnAudio.textContent = sound.muted ? '🔇 Tắt tiếng' : '🔊 Âm thanh';
   btnAudio.classList.toggle('muted', sound.muted);
@@ -763,6 +865,11 @@ window.addEventListener('keydown', (e) => {
   if (phase === 'SELECT' && e.code === 'Escape') {
     returnToModeMenu();
     sound.playLockIn();
+    return;
+  }
+  if (phase === 'INTRO_VIDEO') {
+    if (e.code === 'Escape') finishIntroVideos();
+    else if (e.code === 'Enter' || e.code === 'Space') _playNextIntroClip();
     return;
   }
   if (phase === 'STORY_INTRO') {
@@ -803,6 +910,10 @@ canvas.addEventListener('click', (e) => {
       if (mx >= 112 && mx <= 610) enterSelectFromMenu('SINGLE');
       else if (mx >= 670 && mx <= 1168) enterSelectFromMenu('VERSUS');
     }
+    return;
+  }
+  if (phase === 'INTRO_VIDEO') {
+    _playNextIntroClip();
     return;
   }
   if (phase === 'STORY_INTRO') {

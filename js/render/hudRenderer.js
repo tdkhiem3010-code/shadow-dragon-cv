@@ -1218,46 +1218,105 @@ export class HudRenderer {
     ctx.restore();
   }
 
-  renderMatchSummary(ctx, s, canRetry) {
+  renderMatchSummary(ctx, s, canRetry, matchState = null, nowSec = 0) {
     const rankColors = { SS: '#ff5c8a', S: '#ffe066', A: '#66f0b0', B: '#66d9ff', C: '#ff7a66' };
     const rCol = rankColors[s.rank] || '#ffd98e';
     const hero = DRAGONS.find((d) => d.id === s.heroId) || DRAGONS[0];
-    const w = 780;
-    const h = 338;
+    const elCol = hero.eyeColor || rCol;
+    const w = 820;
+    const h = 368;
     const x = (CANVAS_WIDTH - w) * 0.5;
-    const y = 308;
+    const y = 216;
+    const cx = CANVAS_WIDTH * 0.5;
 
     ctx.save();
-    // Soft cinematic scrim focusing attention on the summary card
-    ctx.fillStyle = 'rgba(4, 2, 10, 0.52)';
+    // Deep radial cinematic backdrop focusing cleanly on the victory screen
+    const scrim = ctx.createRadialGradient(cx, 340, 80, cx, 360, 740);
+    scrim.addColorStop(0, 'rgba(18, 8, 34, 0.72)');
+    scrim.addColorStop(1, 'rgba(4, 2, 10, 0.88)');
+    ctx.fillStyle = scrim;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // Outer glow & rich gradient card background
+    // Top Victory / Defeat Title cleanly ABOVE the card (never clipped or hidden behind!)
+    const mainTitle = (matchState && matchState.bannerText) || (s.won ? 'CHIẾN THẮNG!' : 'THẤT BẠI!');
+    const subTitle = (matchState && matchState.subBannerText) || `${s.heroName.toUpperCase()} · ${s.label}`;
+    ctx.textAlign = 'center';
+    ctx.font = 'italic 900 54px Segoe UI, sans-serif';
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = 'rgba(6, 2, 12, 0.95)';
+    ctx.shadowColor = s.won ? '#ffbe40' : '#ff4538';
+    ctx.shadowBlur = 24;
+    ctx.strokeText(mainTitle, cx, 146);
+    const titleG = ctx.createLinearGradient(cx, 102, cx, 152);
+    if (s.won) {
+      titleG.addColorStop(0, '#fff7d6');
+      titleG.addColorStop(0.55, '#ffe066');
+      titleG.addColorStop(1, '#ff9c38');
+    } else {
+      titleG.addColorStop(0, '#ffd4cc');
+      titleG.addColorStop(1, '#ff4d38');
+    }
+    ctx.fillStyle = titleG;
+    ctx.fillText(mainTitle, cx, 146);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '800 15.5px Segoe UI, sans-serif';
+    ctx.fillStyle = 'rgba(240, 236, 255, 0.92)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineWidth = 4;
+    ctx.strokeText(subTitle, cx, 182);
+    ctx.fillText(subTitle, cx, 182);
+
+    // Subtle decorative horizontal light divider under subtitle
+    const divG = ctx.createLinearGradient(cx - 240, 0, cx + 240, 0);
+    divG.addColorStop(0, 'rgba(255,224,102,0)');
+    divG.addColorStop(0.5, rCol);
+    divG.addColorStop(1, 'rgba(255,224,102,0)');
+    ctx.fillStyle = divG;
+    ctx.fillRect(cx - 240, 196, 480, 2.5);
+
+    // Rich gradient card body + double border
     const cardBg = ctx.createLinearGradient(x, y, x + w, y + h);
-    cardBg.addColorStop(0, 'rgba(18, 9, 32, 0.96)');
-    cardBg.addColorStop(0.5, 'rgba(11, 6, 22, 0.97)');
-    cardBg.addColorStop(1, 'rgba(20, 10, 34, 0.96)');
+    cardBg.addColorStop(0, 'rgba(20, 10, 36, 0.96)');
+    cardBg.addColorStop(0.5, 'rgba(11, 6, 22, 0.98)');
+    cardBg.addColorStop(1, 'rgba(20, 11, 36, 0.96)');
     ctx.fillStyle = cardBg;
     ctx.strokeStyle = rCol;
     ctx.lineWidth = 2.6;
     ctx.shadowColor = rCol;
-    ctx.shadowBlur = 24;
+    ctx.shadowBlur = 28;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 18);
     ctx.fill();
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Inner subtle hairline frame
+    // Inner hairline + golden corner brackets
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(x + 8, y + 8, w - 16, h - 16, 13);
+    ctx.roundRect(x + 9, y + 9, w - 18, h - 18, 12);
     ctx.stroke();
+
+    ctx.strokeStyle = rCol;
+    ctx.lineWidth = 3;
+    const cl = 18;
+    [
+      [x + 6, y + 6, 1, 1],
+      [x + w - 6, y + 6, -1, 1],
+      [x + 6, y + h - 6, 1, -1],
+      [x + w - 6, y + h - 6, -1, -1],
+    ].forEach(([px, py, dx, dy]) => {
+      ctx.beginPath();
+      ctx.moveTo(px + dx * cl, py);
+      ctx.lineTo(px, py);
+      ctx.lineTo(px, py + dy * cl);
+      ctx.stroke();
+    });
 
     // Header gradient bar
     const hdrG = ctx.createLinearGradient(x, y, x + w, y);
-    hdrG.addColorStop(0, s.won ? 'rgba(255, 200, 70, 0.24)' : 'rgba(255, 90, 70, 0.24)');
+    hdrG.addColorStop(0, s.won ? 'rgba(255, 200, 70, 0.22)' : 'rgba(255, 90, 70, 0.22)');
     hdrG.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
     hdrG.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = hdrG;
@@ -1267,64 +1326,91 @@ export class HudRenderer {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = s.won ? '#ffe088' : '#ff8c78';
-    ctx.font = '900 15px Segoe UI, sans-serif';
-    ctx.fillText(`★  TỔNG KẾT TRẬN ĐẤU · ${s.heroName.toUpperCase()}`, x + 28, y + 37);
+    ctx.font = '900 14.5px Segoe UI, sans-serif';
+    ctx.fillText(`★  TỔNG KẾT TRẬN ĐẤU  ·  ${s.heroName.toUpperCase()}`, x + 28, y + 37);
 
     // Record pill on top-right
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.strokeStyle = 'rgba(255, 224, 136, 0.45)';
-    ctx.lineWidth = 1.2;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.strokeStyle = 'rgba(255, 224, 136, 0.5)';
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.roundRect(x + w - 216, y + 18, 190, 28, 14);
+    ctx.roundRect(x + w - 224, y + 18, 198, 28, 14);
     ctx.fill();
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe6be';
-    ctx.font = '700 12px Segoe UI, sans-serif';
-    ctx.fillText(`Kỷ lục: ${s.bestRank}  ·  ${s.totalWins} thắng`, x + w - 121, y + 36);
+    ctx.font = '800 12px Segoe UI, sans-serif';
+    ctx.fillText(`🏆 Kỷ lục: ${s.bestRank}  ·  ${s.totalWins} thắng`, x + w - 125, y + 36);
 
-    // LEFT COLUMN: Dragon Portrait over elemental spotlight
-    const pCx = x + 124;
-    const pCy = y + 168;
-    const aura = ctx.createRadialGradient(pCx, pCy, 10, pCx, pCy, 105);
-    aura.addColorStop(0, hero.eyeColor || rCol);
+    // LEFT COLUMN: Dragon Portrait over pulsing elemental pedestal aura
+    const pCx = x + 132;
+    const pCy = y + 178;
+    const auraR = 112 + Math.sin(nowSec * 3.5) * 6;
+    const aura = ctx.createRadialGradient(pCx, pCy, 10, pCx, pCy, auraR);
+    aura.addColorStop(0, elCol);
     aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.save();
-    ctx.globalAlpha = 0.38;
+    ctx.globalAlpha = 0.42;
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(pCx, pCy, 105, 0, Math.PI * 2);
+    ctx.arc(pCx, pCy, auraR, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    drawDragonPortrait(ctx, hero, pCx, pCy + 6, 198, 178, false, s.won ? 'cast' : 'idle');
+    drawDragonPortrait(ctx, hero, pCx, pCy + Math.sin(nowSec * 3) * 4, 212, 194, false, s.won ? 'cast' : 'idle');
 
-    // Vertical divider
+    // Subtle glowing pedestal ring beneath dragon
+    ctx.save();
+    ctx.strokeStyle = elCol;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(pCx, y + 272, 76, 12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Vertical dividers
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(x + 236, y + 72);
-    ctx.lineTo(x + 236, y + 266);
-    ctx.moveTo(x + 412, y + 72);
-    ctx.lineTo(x + 412, y + 266);
+    ctx.moveTo(x + 252, y + 72);
+    ctx.lineTo(x + 252, y + 286);
+    ctx.moveTo(x + 438, y + 72);
+    ctx.lineTo(x + 438, y + 286);
     ctx.stroke();
 
-    // CENTER COLUMN: Rank Shield Medallion + Score Bar
-    const mCx = x + 324;
-    const mCy = y + 150;
+    // CENTER COLUMN: Rotating Halo + Rank Diamond Medallion + Score Bar
+    const mCx = x + 345;
+    const mCy = y + 158;
+    ctx.save();
+    ctx.translate(mCx, mCy);
+    ctx.rotate(nowSec * 0.35);
+    ctx.strokeStyle = rCol;
+    ctx.globalAlpha = 0.26;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 74, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
     ctx.save();
     ctx.translate(mCx, mCy);
     ctx.rotate(Math.PI * 0.25);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    const medG = ctx.createLinearGradient(-52, -52, 52, 52);
+    medG.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    medG.addColorStop(1, 'rgba(10, 5, 20, 0.85)');
+    ctx.fillStyle = medG;
     ctx.strokeStyle = rCol;
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 3.4;
     ctx.shadowColor = rCol;
-    ctx.shadowBlur = 20;
+    ctx.shadowBlur = 24;
     ctx.beginPath();
     ctx.roundRect(-52, -52, 104, 104, 14);
     ctx.fill();
     ctx.stroke();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.34)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(-43, -43, 86, 86, 10);
@@ -1333,76 +1419,99 @@ export class HudRenderer {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = rCol;
-    ctx.font = s.rank.length > 1 ? 'italic 900 50px Segoe UI, sans-serif' : 'italic 900 66px Segoe UI, sans-serif';
-    ctx.fillText(s.rank, mCx, mCy + 20);
+    ctx.shadowColor = rCol;
+    ctx.shadowBlur = 16;
+    ctx.font = s.rank.length > 1 ? 'italic 900 50px Segoe UI, sans-serif' : 'italic 900 68px Segoe UI, sans-serif';
+    ctx.fillText(s.rank, mCx, mCy + 21);
+    ctx.shadowBlur = 0;
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 14px Segoe UI, sans-serif';
-    ctx.fillText(`ĐIỂM: ${s.score}`, mCx, y + 238);
+    ctx.font = '800 14.5px Segoe UI, sans-serif';
+    ctx.fillText(`ĐIỂM: ${s.score}`, mCx, y + 254);
 
     // Score progress bar toward SS (135)
-    const sbW = 136;
+    const sbW = 144;
     const sbX = mCx - sbW * 0.5;
-    const sbY = y + 248;
+    const sbY = y + 265;
     const sbP = Math.max(0, Math.min(1, s.score / 135));
     ctx.fillStyle = 'rgba(255,255,255,0.14)';
     ctx.beginPath();
-    ctx.roundRect(sbX, sbY, sbW, 7, 4);
+    ctx.roundRect(sbX, sbY, sbW, 8, 4);
     ctx.fill();
     ctx.fillStyle = rCol;
     ctx.beginPath();
-    ctx.roundRect(sbX, sbY, sbW * sbP, 7, 4);
+    ctx.roundRect(sbX, sbY, sbW * sbP, 8, 4);
     ctx.fill();
 
-    // RIGHT COLUMN: 6 sleek stat rows with mini meter bars
+    // RIGHT COLUMN: 6 proportional stat rows with rounded meter bars
+    const dmgScale = Math.max(1500, s.dmgDealt, s.dmgTaken) * 1.12;
     const stats = [
-      ['Sát thương gây', s.dmgDealt, `${s.dmgDealt}`, 1500, '#ff8a5c'],
-      ['Sát thương nhận', s.dmgTaken, `${s.dmgTaken}`, 1200, '#ff5c77'],
-      ['Perfect Parry', s.parries, `${s.parries}`, 5, '#ffe066'],
-      ['Đỡ đòn (Guard)', s.guards, `${s.guards}`, 8, '#66d9ff'],
-      ['Tuyệt kỹ S4', s.ults, `${s.ults}`, 4, '#c46bff'],
-      ['Thời gian', Math.min(180, s.fightSec), `${s.fightSec}s`, 180, '#66f0b0'],
+      ['Sát thương gây', s.dmgDealt, `${s.dmgDealt}`, dmgScale, '#ff8a5c'],
+      ['Sát thương nhận', s.dmgTaken, `${s.dmgTaken}`, dmgScale, '#ff5c77'],
+      ['Perfect Parry', s.parries, `${s.parries}`, Math.max(4, s.parries), '#ffe066'],
+      ['Đỡ đòn (Guard)', s.guards, `${s.guards}`, Math.max(6, s.guards), '#66d9ff'],
+      ['Tuyệt kỹ S4', s.ults, `${s.ults}`, Math.max(5, s.ults), '#c46bff'],
+      ['Thời gian', Math.min(240, s.fightSec), `${s.fightSec}s`, 240, '#66f0b0'],
     ];
     stats.forEach(([label, num, valText, maxVal, col], i) => {
-      const rx = x + 434;
-      const ry = y + 84 + i * 31;
-      const rw = 318;
+      const rx = x + 462;
+      const ry = y + 88 + i * 33;
+      const rw = 328;
       ctx.textAlign = 'left';
-      ctx.font = '600 12.5px Segoe UI, sans-serif';
-      ctx.fillStyle = 'rgba(225, 230, 248, 0.85)';
+      ctx.font = '600 13px Segoe UI, sans-serif';
+      ctx.fillStyle = 'rgba(230, 234, 250, 0.88)';
       ctx.fillText(label, rx, ry);
 
       ctx.textAlign = 'right';
-      ctx.font = '800 13.5px Segoe UI, sans-serif';
+      ctx.font = '800 14px Segoe UI, sans-serif';
       ctx.fillStyle = col;
       ctx.fillText(valText, rx + rw, ry);
 
-      // Thin meter bar beneath label
-      const p = Math.max(0.03, Math.min(1, num / maxVal));
+      const p = num <= 0 ? 0 : Math.max(0.04, Math.min(1, num / maxVal));
       ctx.fillStyle = 'rgba(255,255,255,0.10)';
-      ctx.fillRect(rx, ry + 6, rw, 4);
-      ctx.fillStyle = col;
-      ctx.fillRect(rx, ry + 6, rw * p, 4);
+      ctx.beginPath();
+      ctx.roundRect(rx, ry + 7, rw, 5, 3);
+      ctx.fill();
+      if (p > 0) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.roundRect(rx, ry + 7, rw * p, 5, 3);
+        ctx.fill();
+      }
     });
 
-    // Footer strip
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    // Footer strip with rank legend & glowing action button pill
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
     ctx.beginPath();
-    ctx.roundRect(x + 10, y + h - 58, w - 20, 48, [0, 0, 11, 11]);
+    ctx.roundRect(x + 10, y + h - 68, w - 20, 58, [0, 0, 11, 11]);
     ctx.fill();
 
     ctx.textAlign = 'center';
     ctx.font = '600 11.5px Segoe UI, sans-serif';
     ctx.fillStyle = 'rgba(210, 215, 235, 0.78)';
-    ctx.fillText('Mốc hạng:  SS ≥ 135   ·   S ≥ 95   ·   A ≥ 65   ·   B: Thắng   ·   C: Thua', x + w * 0.5, y + h - 38);
+    ctx.fillText('Mốc hạng:   SS ≥ 135   ·   S ≥ 95   ·   A ≥ 65   ·   B: Thắng   ·   C: Thua', cx, y + h - 49);
 
-    ctx.font = '800 13.5px Segoe UI, sans-serif';
-    ctx.fillStyle = '#ffe5b4';
+    const btnW = canRetry ? 460 : 340;
+    const btnX = cx - btnW * 0.5;
+    const btnY = y + h - 39;
+    const pulse = 0.85 + Math.sin(nowSec * 5) * 0.15;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = 'rgba(255, 200, 80, 0.16)';
+    ctx.strokeStyle = '#ffe088';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(btnX, btnY, btnW, 28, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '800 13px Segoe UI, sans-serif';
+    ctx.fillStyle = '#fff0c2';
     ctx.fillText(
-      canRetry ? '▶ ENTER / SPACE / CLICK: Phục thù Ải này   ·   ESC: Về Menu chính' : '▶ ENTER / SPACE / CLICK: Về Menu chính',
-      x + w * 0.5,
-      y + h - 18
+      canRetry ? '▶ ENTER / SPACE / CLICK: Phục thù Ải này  ·  ESC: Menu' : '▶ ENTER / SPACE / CLICK: Về Menu chính',
+      cx,
+      btnY + 19
     );
+    ctx.restore();
     ctx.restore();
   }
 
@@ -1533,13 +1642,17 @@ export class HudRenderer {
     ctx.lineWidth = 2;
     ctx.stroke(hpPath);
 
-    // Numeric HP inside bar for Player
+    // Numeric HP inside bar for Player (white with crisp dark stroke so always readable even on low HP)
     if (!(matchState && matchState.isCampaign && alignRight)) {
-      ctx.font = '800 10.5px Segoe UI, sans-serif';
-      ctx.fillStyle = '#09040d';
+      ctx.font = '800 11px Segoe UI, sans-serif';
       ctx.textAlign = alignRight ? 'left' : 'right';
       const hpTxt = `${Math.ceil(Math.max(0, f.hp))}/${f.maxHp}`;
-      ctx.fillText(hpTxt, alignRight ? bx + 12 : bx + w - 8, hpY + 15);
+      const tx = alignRight ? bx + 12 : bx + w - 8;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(6, 3, 10, 0.92)';
+      ctx.strokeText(hpTxt, tx, hpY + 15);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(hpTxt, tx, hpY + 15);
     }
 
     // Slanted Glowing Mana Bar

@@ -25,6 +25,13 @@
     <div id="canvas-container">
       <canvas id="game-canvas" width="1280" height="720"></canvas>
 
+      <!-- Cinematic Dragon Entrance Video Overlay (plays 1 clip in Single, 2 clips in 2P Solo) -->
+      <div id="intro-video-overlay" class="hidden">
+        <video id="intro-video" playsinline preload="auto"></video>
+        <div id="intro-video-badge"></div>
+        <div id="intro-video-skip">▶ SPACE / ENTER / CLICK: Bỏ qua đoạn này  ·  ESC: Vào trận ngay</div>
+      </div>
+
       <!-- Live Camera Monitor (Visible by default, toggle with 'V') -->
       <div id="pip-container">
         <div class="pip-header">
@@ -50,6 +57,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=v32_topbar_combo"></script>
+  <script type="module" src="js/main.js?v=v34_intro_videos_2p_win"></script>
 </body>
 </html>
