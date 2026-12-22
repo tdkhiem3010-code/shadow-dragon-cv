@@ -28,6 +28,6 @@ if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
     start "" "%APP_URL%"
 )
 
-:: Automatically minimize the Explorer folder & bring SHADOW DRAGON game window to front
-start "" /B powershell -NoProfile -WindowStyle Hidden -Command "Add-Type -Name W -Namespace N -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h);'; $app = New-Object -ComObject Shell.Application; foreach($w in $app.Windows()){ if($w.LocationName -like '*Game comvision*'){ [N.W]::ShowWindow([IntPtr]$w.HWND, 6) | Out-Null } }; Start-Sleep -Milliseconds 800; $sh = New-Object -ComObject WScript.Shell; $sh.AppActivate('SHADOW DRAGON') | Out-Null"
+:: Automatically minimize the launching Explorer folder & bring SHADOW DRAGON game window to front
+start "" /B powershell -NoProfile -WindowStyle Hidden -Command "Add-Type -Name W -Namespace N -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h, int n);'; $dir = (Resolve-Path '%~dp0').Path.TrimEnd('\'); Start-Sleep -Milliseconds 900; $app = New-Object -ComObject Shell.Application; foreach($w in $app.Windows()){ try { if($w.Document.Folder.Self.Path.TrimEnd('\') -ieq $dir -or $w.LocationName -like '*shadow dragon*' -or $w.LocationName -like '*Game comvision*'){ [N.W]::ShowWindow([IntPtr]$w.HWND, 6) | Out-Null } } catch {} }; $sh = New-Object -ComObject WScript.Shell; $sh.AppActivate('SHADOW DRAGON') | Out-Null"
 exit

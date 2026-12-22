@@ -971,22 +971,108 @@ export class CombatSystem {
       ctx.globalAlpha = fade;
 
       if (z.type === 'FIRE_FLOOR') {
-        // Scorched burning floor across entire arena
-        const spr = VFX_SPRITES.fire_s4_floor;
+        // Organic molten volcanic floor: dark scorched crust, jagged glowing magma veins, animated flame tongues & embers
+        const riseP = Math.min(1, z.age / 0.25);
+        const t = z.age;
+
+        // 1. Soft upward ambient heat haze (fades cleanly at left/right edges, zero boxy borders)
+        const haze = ctx.createLinearGradient(0, gy - 68, 0, gy + 16);
+        haze.addColorStop(0, 'rgba(255, 50, 0, 0)');
+        haze.addColorStop(0.55, 'rgba(220, 40, 0, 0.22)');
+        haze.addColorStop(1, 'rgba(255, 110, 15, 0.55)');
+        ctx.fillStyle = haze;
+        ctx.fillRect(left, gy - 68, width, 84);
+
+        // 2. Jagged scorched obsidian crust strip with uneven volcanic silhouette
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const glow = ctx.createLinearGradient(0, gy - 26, 0, gy + 10);
-        glow.addColorStop(0, 'rgba(255, 75, 10, 0)');
-        glow.addColorStop(0.7, 'rgba(255, 90, 15, 0.52)');
-        glow.addColorStop(1, 'rgba(255, 180, 40, 0.80)');
-        ctx.fillStyle = glow;
-        ctx.fillRect(left, gy - 26, width, 34);
-        if (isSpriteReady(spr)) {
-          const tiles = 5;
-          const tw = width / tiles;
-          for (let i = 0; i < tiles; i++) {
-            ctx.drawImage(spr, left + i * tw - 8, gy - 20, tw + 16, 30);
-          }
+        ctx.beginPath();
+        ctx.moveTo(left, gy + 18);
+        const crustSteps = 44;
+        for (let i = 0; i <= crustSteps; i++) {
+          const px = left + (width * i) / crustSteps;
+          const bump = Math.sin(i * 2.3) * 4 + Math.cos(i * 5.1) * 2.5;
+          ctx.lineTo(px, gy - 4 + bump);
+        }
+        ctx.lineTo(left + width, gy + 18);
+        ctx.closePath();
+        const crustG = ctx.createLinearGradient(0, gy - 8, 0, gy + 18);
+        crustG.addColorStop(0, 'rgba(42, 10, 4, 0.92)');
+        crustG.addColorStop(0.55, 'rgba(135, 22, 4, 0.94)');
+        crustG.addColorStop(1, 'rgba(255, 115, 18, 0.95)');
+        ctx.fillStyle = crustG;
+        ctx.fill();
+
+        // 3. Organic pulsing magma veins & molten cracks across the dark crust
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const pulse = 0.78 + Math.sin(t * 7.5) * 0.22;
+        for (let v = 0; v < 14; v++) {
+          const vx = left + 28 + v * ((width - 56) / 13);
+          const vLen = 34 + ((v * 19) % 38);
+          const vy = gy + 3 + Math.sin(v * 3.1) * 5;
+          // Outer crimson-orange molten glow
+          ctx.strokeStyle = `rgba(255, 72, 10, ${0.85 * pulse})`;
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.moveTo(vx - vLen * 0.5, vy + 3);
+          ctx.lineTo(vx - vLen * 0.14, vy - 2);
+          ctx.lineTo(vx + vLen * 0.18, vy + 4);
+          ctx.lineTo(vx + vLen * 0.5, vy - 1);
+          ctx.stroke();
+          // Hot yellow-gold lava core
+          ctx.strokeStyle = `rgba(255, 215, 85, ${0.90 * pulse})`;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 4. 34 organic swaying flame tongues rising along the scorched floor
+        ctx.save();
+        const flameCount = 34;
+        const fStep = width / flameCount;
+        for (let i = 0; i < flameCount; i++) {
+          const fx = left + (i + 0.5) * fStep + Math.sin(i * 3.7) * 8;
+          const phase = t * (6.5 + (i % 4) * 1.4) + i * 1.7;
+          const fh = (22 + ((i * 17) % 28) + Math.sin(phase) * 9) * riseP;
+          const fw = 10 + ((i * 7) % 8);
+          const sway = Math.sin(phase * 0.8) * 7;
+          const baseY = gy + 6;
+
+          // Outer deep-red / orange flame body
+          ctx.beginPath();
+          ctx.moveTo(fx - fw, baseY);
+          ctx.quadraticCurveTo(fx - fw * 0.75 + sway * 0.4, baseY - fh * 0.55, fx + sway, baseY - fh);
+          ctx.quadraticCurveTo(fx + fw * 0.75 + sway * 0.4, baseY - fh * 0.55, fx + fw, baseY);
+          ctx.closePath();
+          const fg = ctx.createLinearGradient(fx, baseY, fx + sway, baseY - fh);
+          fg.addColorStop(0, 'rgba(210, 28, 4, 0.92)');
+          fg.addColorStop(0.55, 'rgba(255, 112, 16, 0.85)');
+          fg.addColorStop(1, 'rgba(255, 200, 40, 0.15)');
+          ctx.fillStyle = fg;
+          ctx.fill();
+
+          // Inner bright golden tongue
+          const ih = fh * 0.56;
+          const iw = fw * 0.48;
+          ctx.beginPath();
+          ctx.moveTo(fx - iw, baseY);
+          ctx.quadraticCurveTo(fx - iw * 0.6 + sway * 0.25, baseY - ih * 0.6, fx + sway * 0.5, baseY - ih);
+          ctx.quadraticCurveTo(fx + iw * 0.6 + sway * 0.25, baseY - ih * 0.6, fx + iw, baseY);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(255, 232, 125, 0.82)';
+          ctx.fill();
+        }
+
+        // 5. Rising glowing embers & molten sparks
+        for (let e = 0; e < 22; e++) {
+          const ep = (t * (0.55 + (e % 3) * 0.2) + e * 0.19) % 1;
+          const ex = left + ((e * 73 + Math.sin(t * 3 + e) * 18) % width + width) % width;
+          const ey = gy + 2 - ep * 62;
+          ctx.globalAlpha = fade * Math.sin(ep * Math.PI) * 0.9;
+          ctx.fillStyle = e % 2 === 0 ? '#ffd866' : '#ff6a22';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 1.8 + (e % 3) * 0.7, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.restore();
       } else if (z.type === 'ICE_FLOOR') {
